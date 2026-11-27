@@ -44,8 +44,8 @@ export const NewErrorModal: React.FC = () => {
   
   // Form states
   const [employee, setEmployee] = useState(employeesList[0]?.name || '');
-  const [team, setTeam] = useState(teamsList[0] || '');
-  const [processArea, setProcessArea] = useState(processKeys[0] || '');
+  const [team, setTeam] = useState(teamsList[0] || 'Default Team');
+  const [processArea, setProcessArea] = useState(processKeys[0] || 'General');
   const [sopId, setSopId] = useState(initialSop);
   const [errorType, setErrorType] = useState(errorTypesList[0] || 'Unclassified');
   
@@ -66,6 +66,8 @@ export const NewErrorModal: React.FC = () => {
 
   const queryClient = useQueryClient();
   const [aiLoading, setAiLoading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [uploadedFiles, setUploadedFiles] = useState<string[]>([]);
   const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -227,6 +229,8 @@ export const NewErrorModal: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    setSubmitError(null);
     const newErrors: Record<string, string> = {};
 
     if (!title.trim() || title.trim().length < 5) {
@@ -258,6 +262,7 @@ export const NewErrorModal: React.FC = () => {
     }
 
     setErrors({});
+    setIsSubmitting(true);
     const empObj = employeesList.find((e: any) => e.name === employee);
     const availableSops = Object.values(taxonomy?.processes || {}).map((p: any) => p.defaultSop).filter(Boolean);
     const sopObj = availableSops.find((s: any) => s.id === sopId);
@@ -270,9 +275,9 @@ export const NewErrorModal: React.FC = () => {
         employeeId: empObj?.id || 'EMP-101',
         team: team || teamsList[0] || 'Default Team',
         teamId: team || teamsList[0] || 'Default Team',
-        processArea: processArea === 'Other' ? otherProcessArea : processArea,
+        processArea: processArea === 'Other' ? otherProcessArea : (processArea || 'General'),
         subCategory: 'Procedural Compliance',
-        errorType: errorType === 'Other' ? otherErrorType : errorType,
+        errorType: errorType === 'Other' ? otherErrorType : (errorType || 'Unclassified'),
         severity: currentSeverity,
         status: 'Logged',
         owner: currentUser.name,
@@ -333,13 +338,21 @@ export const NewErrorModal: React.FC = () => {
       setIsNewErrorModalOpen(false);
       setSelectedEventId(newEv.id);
       setActiveSection('QUALITY EVENTS');
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      const errMsg =
+        err?.response?.data?.detail ||
+        err?.response?.data?.error?.message ||
+        err?.message ||
+        'Could not create the quality event. Verify backend connectivity.';
+      setSubmitError(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
       addToast({
         type: 'error',
         title: 'Submission Failed',
-        description: 'Could not create the quality event.',
+        description: typeof errMsg === 'string' ? errMsg : 'Could not create the quality event.',
       });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -374,7 +387,7 @@ export const NewErrorModal: React.FC = () => {
         </div>
 
         {/* Scrollable Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs">
+        <form onSubmit={handleSubmit} noValidate className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs">
           {/* Employee & Queue Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div>
@@ -599,9 +612,9 @@ export const NewErrorModal: React.FC = () => {
                 <input
                   type="number"
                   min="0"
-                  step="100"
+                  step="any"
                   value={finImpact}
-                  onChange={(e) => setFinImpact(Number(e.target.value))}
+                  onChange={(e) => setFinImpact(Number(e.target.value) || 0)}
                   className="w-full px-2.5 py-1.5 bg-qems-bg-white border border-qems-border rounded font-mono text-qems-text-primary "
                 />
               </div>
@@ -681,6 +694,12 @@ export const NewErrorModal: React.FC = () => {
             )}
           </div>
 
+          {submitError && (
+            <div className="p-2.5 rounded border border-rose-300 bg-rose-50 text-rose-800 text-[11px] font-medium">
+              {submitError}
+            </div>
+          )}
+
           {/* Form Actions */}
           <div className="pt-3 border-t border-qems-border flex items-center justify-between">
             <div className="text-[11px] text-qems-text-disabled ">
@@ -697,10 +716,11 @@ export const NewErrorModal: React.FC = () => {
               </button>
               <button
                 type="submit"
-                className="px-3.5 py-1.5 bg-qems-brand hover:bg-qems-brand-dark text-white rounded font-semibold flex items-center space-x-1.5 transition"
+                disabled={isSubmitting}
+                className="px-3.5 py-1.5 bg-qems-brand hover:bg-qems-brand-dark disabled:opacity-60 text-white rounded font-semibold flex items-center space-x-1.5 transition"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Save Quality Event</span>
+                <span>{isSubmitting ? 'Saving...' : 'Save Quality Event'}</span>
               </button>
             </div>
           </div>

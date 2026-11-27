@@ -20,23 +20,35 @@ from app.core.scheduler import setup_scheduler, shutdown_scheduler
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Initialize rate limiter
+    # Initialize rate limiter (non-fatal if Redis is unreachable)
     import redis.asyncio as redis_async
     from fastapi_limiter import FastAPILimiter
-    redis = redis_async.from_url(settings.REDIS_URL, encoding="utf-8", decode_responses=True)
-    await FastAPILimiter.init(redis)
-    
+    redis = None
+    try:
+        redis = redis_async.from_url(settings.REDIS_URL, encoding="utf-8", decode_responses=True)
+        await FastAPILimiter.init(redis)
+        logger.info("Redis rate limiter initialized.")
+    except Exception as e:
+        logger.warning(f"Redis unavailable during startup ({e}); continuing without Redis rate limiter.")
+        if redis is not None:
+            try:
+                await redis.aclose()
+            except Exception:
+                pass
+            redis = None
+
     # Start APScheduler jobs only if not in testing mode
     if os.getenv("APPLICATION_ENV") != "testing":
         setup_scheduler()
-    
+
     yield
-    
+
     # Shutdown APScheduler
     if os.getenv("APPLICATION_ENV") != "testing":
         shutdown_scheduler()
-    
-    await redis.aclose()
+
+    if redis is not None:
+        await redis.aclose()
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
