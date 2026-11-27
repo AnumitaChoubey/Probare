@@ -138,7 +138,11 @@ class QualityEventService:
         owner_id: str,
         created_by_id: str,
         customer_impact: str,
-        status: str = "Draft"
+        status: str = "Draft",
+        financial_impact: Optional[str] = None,
+        compliance_impact: Optional[str] = None,
+        expected_outcome: Optional[str] = None,
+        actual_outcome: Optional[str] = None,
     ) -> QualityEvent:
         """Create a new QualityEvent. No SLA calculation until Logged state."""
         event_number = f"QE-{uuid.uuid4().hex[:8].upper()}"
@@ -159,11 +163,239 @@ class QualityEventService:
             owner_id=owner_id,
             created_by_id=created_by_id,
             customer_impact=customer_impact,
+            financial_impact=financial_impact,
+            compliance_impact=compliance_impact,
+            expected_outcome=expected_outcome,
+            actual_outcome=actual_outcome,
             status=status,
             version=1
         )
         session.add(event)
         return event
+
+    async def enrich_events(self, session: AsyncSession, events: list[QualityEvent]) -> list[Dict[str, Any]]:
+        """Batch-hydrate display names and child workflow entities for API responses."""
+        if not events:
+            return []
+
+        from sqlalchemy.future import select
+        from app.models.core import User, Team
+        from app.models.quality import Evidence, Rebuttal, Decision, RootCause, CorrectiveAction, EffectivenessReview
+        from app.models.integration import AuditEvent
+
+        event_ids = [e.id for e in events]
+        user_ids = set()
+        team_ids = set()
+        for e in events:
+            if e.employee_id: user_ids.add(e.employee_id)
+            if e.owner_id: user_ids.add(e.owner_id)
+            if e.created_by_id: user_ids.add(e.created_by_id)
+            if e.team_id: team_ids.add(e.team_id)
+
+        evidences_by_event: Dict[str, list] = {eid: [] for eid in event_ids}
+        for row in (await session.execute(select(Evidence).filter(Evidence.quality_event_id.in_(event_ids), Evidence.status == "active"))).scalars().all():
+            evidences_by_event.setdefault(row.quality_event_id, []).append(row)
+            if row.uploaded_by_id: user_ids.add(row.uploaded_by_id)
+
+        rebuttals_by_event: Dict[str, Rebuttal] = {}
+        for row in (await session.execute(select(Rebuttal).filter(Rebuttal.quality_event_id.in_(event_ids)))).scalars().all():
+            rebuttals_by_event[row.quality_event_id] = row
+            if row.submitted_by_id: user_ids.add(row.submitted_by_id)
+            if row.qa_assessed_by_id: user_ids.add(row.qa_assessed_by_id)
+
+        decisions_by_event: Dict[str, Decision] = {}
+        for row in (await session.execute(select(Decision).filter(Decision.quality_event_id.in_(event_ids)).order_by(Decision.created_at.desc()))).scalars().all():
+            decisions_by_event.setdefault(row.quality_event_id, row)
+            if row.decided_by_id: user_ids.add(row.decided_by_id)
+
+        rcas_by_event: Dict[str, RootCause] = {}
+        for row in (await session.execute(select(RootCause).filter(RootCause.quality_event_id.in_(event_ids)))).scalars().all():
+            rcas_by_event[row.quality_event_id] = row
+            if row.completed_by_id: user_ids.add(row.completed_by_id)
+
+        capas_by_event: Dict[str, list] = {eid: [] for eid in event_ids}
+        for row in (await session.execute(select(CorrectiveAction).filter(CorrectiveAction.quality_event_id.in_(event_ids)))).scalars().all():
+            capas_by_event.setdefault(row.quality_event_id, []).append(row)
+            if row.owner_id: user_ids.add(row.owner_id)
+
+        effs_by_event: Dict[str, EffectivenessReview] = {}
+        for row in (await session.execute(select(EffectivenessReview).filter(EffectivenessReview.quality_event_id.in_(event_ids)))).scalars().all():
+            effs_by_event[row.quality_event_id] = row
+            if row.reviewed_by_id: user_ids.add(row.reviewed_by_id)
+
+        audits_by_event: Dict[str, list] = {eid: [] for eid in event_ids}
+        for row in (await session.execute(select(AuditEvent).filter(AuditEvent.entity_id.in_(event_ids)).order_by(AuditEvent.created_at.desc()))).scalars().all():
+            audits_by_event.setdefault(row.entity_id, []).append(row)
+            if row.actor_id: user_ids.add(row.actor_id)
+
+        users_map: Dict[str, str] = {}
+        if user_ids:
+            for u in (await session.execute(select(User).filter(User.id.in_(list(user_ids))))).scalars().all():
+                users_map[u.id] = u.name
+
+        teams_map: Dict[str, str] = {}
+        if team_ids:
+            for t in (await session.execute(select(Team).filter(Team.id.in_(list(team_ids))))).scalars().all():
+                teams_map[t.id] = t.name
+
+        enriched = []
+        for e in events:
+            rca_obj = rcas_by_event.get(e.id)
+            reb_obj = rebuttals_by_event.get(e.id)
+            dec_obj = decisions_by_event.get(e.id)
+            eff_obj = effs_by_event.get(e.id)
+
+            rebuttal_dict = None
+            if reb_obj:
+                qa_resp = None
+                if reb_obj.qa_decision or dec_obj:
+                    qa_resp = {
+                        "assessedBy": users_map.get(reb_obj.qa_assessed_by_id or (dec_obj.decided_by_id if dec_obj else ""), "QA Reviewer"),
+                        "assessedAt": (reb_obj.updated_at or reb_obj.created_at).isoformat() if (reb_obj.updated_at or reb_obj.created_at) else "",
+                        "decision": reb_obj.qa_decision or (dec_obj.outcome if dec_obj else ""),
+                        "assessmentRationale": reb_obj.qa_rationale or (dec_obj.rationale if dec_obj else ""),
+                        "applicableSOP": e.sop_id or "",
+                    }
+                rebuttal_dict = {
+                    "id": reb_obj.id,
+                    "errorId": e.id,
+                    "category": reb_obj.category,
+                    "explanation": reb_obj.explanation,
+                    "evidence": [],
+                    "submittedBy": users_map.get(reb_obj.submitted_by_id, reb_obj.submitted_by_id),
+                    "submittedAt": reb_obj.created_at.isoformat() if reb_obj.created_at else "",
+                    "slaDeadline": reb_obj.sla_deadline.isoformat() if reb_obj.sla_deadline else "",
+                    "status": reb_obj.status,
+                    "qaResponse": qa_resp,
+                    "discussions": [],
+                }
+
+            rca_dict = None
+            if rca_obj:
+                fb_cat = rca_obj.fishbone.get("selectedCategory") if isinstance(rca_obj.fishbone, dict) else None
+                rca_dict = {
+                    "id": rca_obj.id,
+                    "errorId": e.id,
+                    "problemStatement": rca_obj.problem_statement,
+                    "fiveWhys": rca_obj.five_whys or [],
+                    "fishbone": rca_obj.fishbone if isinstance(rca_obj.fishbone, dict) and "people" in rca_obj.fishbone else None,
+                    "fishboneCategory": fb_cat or "System",
+                    "primaryCategory": rca_obj.primary_category,
+                    "contributingFactors": rca_obj.contributing_factors or [],
+                    "recurrenceRisk": rca_obj.confidence or "3",
+                    "completedBy": users_map.get(rca_obj.completed_by_id, rca_obj.completed_by_id),
+                    "completedAt": rca_obj.created_at.isoformat() if rca_obj.created_at else "",
+                }
+
+            eff_dict = None
+            if eff_obj:
+                eff_dict = {
+                    "id": eff_obj.id,
+                    "errorId": e.id,
+                    "reviewedBy": users_map.get(eff_obj.reviewed_by_id, eff_obj.reviewed_by_id),
+                    "reviewedAt": eff_obj.created_at.isoformat() if eff_obj.created_at else "",
+                    "reviewer": users_map.get(eff_obj.reviewed_by_id, eff_obj.reviewed_by_id),
+                    "completedDate": eff_obj.created_at.strftime("%Y-%m-%d") if eff_obj.created_at else "",
+                    "errorRateBefore": eff_obj.error_rate_before,
+                    "errorRateAfter": eff_obj.error_rate_after,
+                    "recurrenceRate": eff_obj.recurrence_rate,
+                    "comparisonPeriod": eff_obj.comparison_period,
+                    "supportingEvidence": "",
+                    "decision": eff_obj.decision,
+                    "rationale": eff_obj.rationale,
+                }
+
+            capas_list = [
+                {
+                    "id": c.id,
+                    "errorId": e.id,
+                    "title": c.title,
+                    "description": c.description,
+                    "owner": users_map.get(c.owner_id, c.owner_id),
+                    "ownerId": c.owner_id,
+                    "ownerRole": "Owner",
+                    "priority": c.priority,
+                    "dueDate": c.due_date.strftime("%Y-%m-%d") if c.due_date else "",
+                    "status": c.status,
+                    "verificationMethod": c.description,
+                    "evidenceRequired": [],
+                    "completionNotes": c.completion_notes,
+                    "completedAt": c.completed_at.strftime("%Y-%m-%d") if c.completed_at else None,
+                }
+                for c in capas_by_event.get(e.id, [])
+            ]
+
+            ev_list = [
+                {
+                    "id": ev.id,
+                    "title": ev.title,
+                    "type": "audio" if (ev.mime_type or "").startswith("audio/") else ("pdf" if ev.mime_type == "application/pdf" else ("screenshot" if (ev.mime_type or "").startswith("image/") else "document")),
+                    "fileName": ev.file_name,
+                    "fileSize": f"{round((ev.file_size or 0) / 1024, 1)} KB",
+                    "uploadedBy": users_map.get(ev.uploaded_by_id, ev.uploaded_by_id),
+                    "uploadedAt": ev.created_at.isoformat() if ev.created_at else "",
+                    "description": ev.description or "",
+                    "highlightTimestamp": ev.highlight_timestamp,
+                }
+                for ev in evidences_by_event.get(e.id, [])
+            ]
+
+            history_list = [
+                {
+                    "id": a.id,
+                    "errorId": e.id,
+                    "who": users_map.get(a.actor_id, a.actor_id),
+                    "role": "Actor",
+                    "what": a.action,
+                    "when": a.created_at.isoformat() if a.created_at else "",
+                    "previousValue": str(a.old_value.get("status")) if isinstance(a.old_value, dict) and "status" in a.old_value else None,
+                    "newValue": str(a.new_value.get("status")) if isinstance(a.new_value, dict) and "status" in a.new_value else None,
+                    "reason": a.reason,
+                }
+                for a in audits_by_event.get(e.id, [])
+            ]
+
+            enriched.append({
+                "id": e.id,
+                "event_number": e.event_number,
+                "tenant_id": e.tenant_id,
+                "project_id": e.project_id,
+                "title": e.title,
+                "description": e.description,
+                "customer_impact": e.customer_impact,
+                "financial_impact": e.financial_impact,
+                "compliance_impact": e.compliance_impact,
+                "expected_outcome": e.expected_outcome,
+                "actual_outcome": e.actual_outcome,
+                "severity": e.severity,
+                "status": e.status,
+                "process_id": e.process_id,
+                "sub_process_id": e.sub_process_id,
+                "error_type_id": e.error_type_id,
+                "sop_id": e.sop_id,
+                "team_id": e.team_id,
+                "owner_id": e.owner_id,
+                "employee_id": e.employee_id,
+                "created_by_id": e.created_by_id,
+                "created_at": e.created_at,
+                "updated_at": e.updated_at,
+                "sla_due_at": e.sla_due_at,
+                "sla_status": e.sla_status,
+                "version": e.version,
+                "employee_name": users_map.get(e.employee_id),
+                "team_name": teams_map.get(e.team_id),
+                "owner_name": users_map.get(e.owner_id),
+                "created_by_name": users_map.get(e.created_by_id),
+                "root_cause": rca_obj.primary_category if rca_obj else None,
+                "evidence": ev_list,
+                "rebuttal": rebuttal_dict,
+                "rca": rca_dict,
+                "corrective_actions": capas_list,
+                "effectiveness": eff_dict,
+                "history": history_list,
+            })
+
+        return enriched
 
     def update_event(
         self,

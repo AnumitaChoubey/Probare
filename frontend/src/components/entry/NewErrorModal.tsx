@@ -67,6 +67,25 @@ export const NewErrorModal: React.FC = () => {
   const [uploadedFiles, setUploadedFiles] = useState<string[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  // Sync defaults once taxonomy/projectUsers load asynchronously
+  useEffect(() => {
+    if ((!employee || employee === 'No users found') && projectUsers?.length > 0) {
+      setEmployee(projectUsers[0].name);
+    }
+    if (!team && teamsList.length > 0) {
+      setTeam(teamsList[0]);
+    }
+    if (!processArea && processKeys.length > 0) {
+      setProcessArea(processKeys[0]);
+    }
+    if ((!sopId || sopId === 'SOP-GEN-001') && availableSops.length > 0) {
+      setSopId((availableSops[0] as any).id);
+    }
+    if ((!errorType || errorType === 'Unclassified') && errorTypesList.length > 0) {
+      setErrorType(errorTypesList[0]);
+    }
+  }, [projectUsers, taxonomy]);
+
 
 
   // Calculate severity dynamically
@@ -242,7 +261,8 @@ export const NewErrorModal: React.FC = () => {
         description,
         employee: employee === 'Other' ? otherEmployee : employee,
         employeeId: empObj?.id || 'EMP-101',
-        team,
+        team: team || teamsList[0] || 'Default Team',
+        teamId: team || teamsList[0] || 'Default Team',
         processArea: processArea === 'Other' ? otherProcessArea : processArea,
         subCategory: 'Procedural Compliance',
         errorType: errorType === 'Other' ? otherErrorType : errorType,
@@ -260,6 +280,9 @@ export const NewErrorModal: React.FC = () => {
         sopTitle: sopId === 'Other' ? otherSopId : (sopObj?.name || 'Operational SOP Standard'),
         financialImpact: finImpact > 0 ? `$${finImpact.toLocaleString()}` : undefined,
         customerImpact: custImpact,
+        complianceImpact: compImpact,
+        expectedOutcome: expectedOutcome.trim() || undefined,
+        actualOutcome: actualOutcome.trim() || undefined,
         evidence: uploadedFiles.map((name, i) => ({
           id: `EVD-${Date.now()}-${i}`,
           title: name,

@@ -66,16 +66,25 @@ async def create_quality_event(
     employee_id = event_in.employee_id if is_valid_uuid(event_in.employee_id) else auth_context.qems_user_id
     owner_id = event_in.owner_id if is_valid_uuid(event_in.owner_id) else auth_context.qems_user_id
     
-    # Always resolve a valid team_id - look up or create default team
+    # Resolve team_id by UUID or by team name, falling back to tenant default team
     team_id = event_in.team_id
     if not is_valid_uuid(team_id):
-        team_res = await session.execute(select(Team).filter_by(tenant_id=auth_context.qems_tenant_id))
-        team = team_res.scalars().first()
-        if not team:
-            team = Team(id=str(uuid.uuid4()), tenant_id=auth_context.qems_tenant_id, name="Default Team")
-            session.add(team)
-            await session.flush()
-        team_id = team.id
+        if team_id and isinstance(team_id, str) and team_id.strip():
+            team_res = await session.execute(select(Team).filter_by(tenant_id=auth_context.qems_tenant_id, name=team_id.strip()))
+            team = team_res.scalars().first()
+            if not team:
+                team = Team(id=str(uuid.uuid4()), tenant_id=auth_context.qems_tenant_id, name=team_id.strip())
+                session.add(team)
+                await session.flush()
+            team_id = team.id
+        else:
+            team_res = await session.execute(select(Team).filter_by(tenant_id=auth_context.qems_tenant_id))
+            team = team_res.scalars().first()
+            if not team:
+                team = Team(id=str(uuid.uuid4()), tenant_id=auth_context.qems_tenant_id, name="Default Team")
+                session.add(team)
+                await session.flush()
+            team_id = team.id
 
     # Default sub_process_id if not provided
     sub_process_id = event_in.sub_process_id or "General"
@@ -98,9 +107,26 @@ async def create_quality_event(
         severity=event_in.severity,
         owner_id=owner_id,
         created_by_id=auth_context.qems_user_id,
-        customer_impact=event_in.customer_impact or "None"
+        customer_impact=event_in.customer_impact or "None",
+        financial_impact=event_in.financial_impact,
+        compliance_impact=event_in.compliance_impact,
+        expected_outcome=event_in.expected_outcome,
+        actual_outcome=event_in.actual_outcome,
     )
     
+    await session.flush()
+
+    # If client requests immediate Logged status (e.g. Fast Entry modal), transition Draft -> Logged so SLA starts
+    if event_in.status == "Logged":
+        await workflow_service.transition_event(
+            session=session,
+            event=event,
+            target_state="Logged",
+            actor_id=auth_context.qems_user_id,
+            expected_version=event.version,
+            reason="Initial quality event submission"
+        )
+
     await session.commit()
     await session.refresh(event)
     
@@ -123,7 +149,8 @@ async def create_quality_event(
         import logging
         logging.getLogger(__name__).warning(f"Notification creation failed (non-fatal): {notif_err}")
 
-    return event
+    enriched = await workflow_service.event_service.enrich_events(session, [event])
+    return enriched[0]
 
 @router.get(
     "/{project_id}/quality-events",
@@ -177,11 +204,12 @@ async def list_quality_events(
         auth_context=auth_context
     )
     
+    enriched_items = await workflow_service.event_service.enrich_events(session, events)
     return QualityEventList(
-        items=events,
+        items=enriched_items,
         total=total,
         page=(skip // limit) + 1,
-        size=len(events),
+        size=len(enriched_items),
         next_cursor=next_cursor
     )
 
@@ -209,7 +237,8 @@ async def get_quality_event(
     )
     if not event:
         raise HTTPException(status_code=404, detail="Quality Event not found")
-    return event
+    enriched = await workflow_service.event_service.enrich_events(session, [event])
+    return enriched[0]
 
 @router.patch(
     "/{project_id}/quality-events/{event_id}",
@@ -241,9 +270,12 @@ async def update_quality_event(
         raise HTTPException(status_code=404, detail="Quality Event not found")
         
     update_data = event_in.model_dump(exclude_unset=True)
-    expected_version = update_data.pop("expected_version", event.version)
+    expected_version = update_data.pop("expected_version", None)
+    if expected_version is None:
+        expected_version = event.version
     if not update_data:
-        return event
+        enriched = await workflow_service.event_service.enrich_events(session, [event])
+        return enriched[0]
 
     updated_event = workflow_service.event_service.update_event(
         session=session,
@@ -254,7 +286,8 @@ async def update_quality_event(
     
     await session.commit()
     await session.refresh(updated_event)
-    return updated_event
+    enriched = await workflow_service.event_service.enrich_events(session, [updated_event])
+    return enriched[0]
 
 @router.post(
     "/{project_id}/quality-events/{event_id}/transitions",
@@ -295,4 +328,5 @@ async def transition_quality_event(
     
     await session.commit()
     await session.refresh(updated_event)
-    return updated_event
+    enriched = await workflow_service.event_service.enrich_events(session, [updated_event])
+    return enriched[0]

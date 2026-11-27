@@ -40,9 +40,12 @@ function mapEventFromApi(e: any): QualityEvent {
     slaDeadline: slaDue.toISOString(),
     slaStatus,
     slaHoursRemaining: hoursRemaining,
-    evidence: [],
-    correctiveActions: [],
-    history: [],
+    evidence: Array.isArray(e.evidence) ? e.evidence : [],
+    rebuttal: e.rebuttal || undefined,
+    rca: e.rca || undefined,
+    correctiveActions: Array.isArray(e.corrective_actions) ? e.corrective_actions : [],
+    effectiveness: e.effectiveness || undefined,
+    history: Array.isArray(e.history) ? e.history : [],
     version: e.version || 1,
   };
 }
@@ -66,13 +69,18 @@ export const eventsApi = {
       title: data.title,
       description: data.description,
       severity: data.severity || 'MEDIUM',
+      status: data.status || 'Logged',
       employee_id: data.employeeId || data.employee_id || 'system',
-      team_id: data.teamId || data.team_id,
+      team_id: data.teamId || data.team_id || data.team,
       process_id: data.processArea || data.processId || data.process_id,
       sub_process_id: data.subCategory || data.sub_process_id,
       error_type_id: data.errorType || data.error_type_id,
       sop_id: data.sopId || data.sop_id,
       customer_impact: data.customerImpact || data.customer_impact || 'None',
+      financial_impact: data.financialImpact !== undefined ? String(data.financialImpact) : data.financial_impact,
+      compliance_impact: data.complianceImpact || data.compliance_impact,
+      expected_outcome: data.expectedOutcome || data.expected_outcome,
+      actual_outcome: data.actualOutcome || data.actual_outcome,
       owner_id: data.ownerId || data.owner_id
     };
 
@@ -81,7 +89,24 @@ export const eventsApi = {
   },
   
   updateEvent: async (id: string, data: Partial<QualityEvent>): Promise<QualityEvent> => {
-    const response = await apiClient.patch(`/projects/${getActiveProjectId()}/quality-events/${id}`, data);
+    const payload: Record<string, any> = {};
+    if (data.version !== undefined) payload.expected_version = data.version;
+    if (data.title !== undefined) payload.title = data.title;
+    if (data.description !== undefined) payload.description = data.description;
+    if (data.severity !== undefined) payload.severity = data.severity;
+    if (data.customerImpact !== undefined) payload.customer_impact = data.customerImpact;
+    if (data.financialImpact !== undefined) payload.financial_impact = String(data.financialImpact);
+    if (data.complianceImpact !== undefined) payload.compliance_impact = data.complianceImpact;
+    if (data.expectedOutcome !== undefined) payload.expected_outcome = data.expectedOutcome;
+    if (data.actualOutcome !== undefined) payload.actual_outcome = data.actualOutcome;
+    if (data.processArea !== undefined) payload.process_id = data.processArea;
+    if (data.subCategory !== undefined) payload.sub_process_id = data.subCategory;
+    if (data.errorType !== undefined) payload.error_type_id = data.errorType;
+    if (data.sopId !== undefined) payload.sop_id = data.sopId;
+    if (data.team !== undefined) payload.team_id = data.team;
+    if (data.employeeId !== undefined) payload.employee_id = data.employeeId;
+
+    const response = await apiClient.patch(`/projects/${getActiveProjectId()}/quality-events/${id}`, payload);
     return mapEventFromApi(response.data);
   },
   
