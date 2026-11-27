@@ -63,7 +63,28 @@ async def check_capability_gate(
     config = (await session.execute(stmt)).scalars().first()
 
     if not config:
-        raise AIUnavailableError(capability, "No active AI provider configured for this tenant")
+        # Check if any config exists at all (if admin explicitly deactivated all, keep disabled)
+        any_stmt = select(AIModelConfiguration).filter_by(tenant_id=tenant_id)
+        has_any = (await session.execute(any_stmt)).scalars().first()
+        if has_any:
+            raise AIUnavailableError(capability, "No active AI provider configured for this tenant")
+
+        from app.core.config import settings
+        provider_name = (getattr(settings, "AI_PROVIDER", "mock") or "mock").lower()
+        if provider_name == "gemini" and not getattr(settings, "AI_API_KEY", None):
+            raise AIUnavailableError(capability, "No active AI provider configured for this tenant")
+
+        config = AIModelConfiguration(
+            id=str(uuid.uuid4()),
+            tenant_id=tenant_id,
+            provider=provider_name,
+            model_name="gemini-1.5-flash" if provider_name == "gemini" else "mock-deterministic",
+            is_active=True,
+            capability_flags={},
+            capability_caps={},
+        )
+        session.add(config)
+        await session.flush()
 
     # Feature flag check — default True if not explicitly set
     flags: Dict[str, bool] = config.capability_flags or {}
@@ -210,6 +231,8 @@ class AICapabilityService:
             structured_input={"description": description, "process_area": process_area},
         )
         result = await provider_instance.analyze(request)
+        if result.error_info:
+            raise AIUnavailableError("categorize", result.error_info)
 
         await log_invocation(
             session, tenant_id, "categorize", config.provider,
@@ -304,6 +327,8 @@ class AICapabilityService:
             structured_input=event_context,
         )
         result = await provider_instance.analyze(request)
+        if result.error_info:
+            raise AIUnavailableError("suggest_root_cause", result.error_info)
 
         await log_invocation(
             session, tenant_id, "suggest_root_cause", config.provider,
@@ -313,7 +338,12 @@ class AICapabilityService:
             result.usage.input_tokens + result.usage.output_tokens,
             result.usage.estimated_cost, invoked_by,
         )
-        return result.structured_output
+        out = dict(result.structured_output or {})
+        if "fiveWhys" not in out and "five_whys" in out:
+            out["fiveWhys"] = out["five_whys"]
+        if "primaryRootCause" not in out and "primary_cause" in out:
+            out["primaryRootCause"] = out["primary_cause"]
+        return out
 
     @staticmethod
     async def predict_impact(
@@ -396,6 +426,8 @@ class AICapabilityService:
             structured_input={"query": query, "context": context},
         )
         result = await provider_instance.analyze(request)
+        if result.error_info:
+            raise AIUnavailableError("ask", result.error_info)
 
         await log_invocation(
             session, tenant_id, "ask", config.provider,
