@@ -15,6 +15,91 @@ class SLAService:
     V2 SLA Engine: Per-stage, Working-hours-aware, Escalation-matrix integrated.
     """
 
+    DEFAULT_FALLBACK_HOURS = {
+        "critical": 4,
+        "high": 24,
+        "medium": 72,
+        "low": 168,
+    }
+
+    @classmethod
+    async def calculate_due_date(
+        cls,
+        session: AsyncSession,
+        created_at: datetime,
+        tenant_id: str,
+        process_id: Optional[str],
+        severity: str,
+        stage: str = "resolution",
+    ) -> Tuple[datetime, bool]:
+        """
+        Calculate SLA due date from active SLAPolicy or severity-based fallback.
+        Returns (due_at, is_fallback).
+        """
+        sev_norm = (severity or "medium").strip()
+        # Try exact process + severity, then process-wide, then tenant+severity
+        policy = None
+        for filter_kwargs in [
+            {"tenant_id": tenant_id, "process_id": process_id, "severity": sev_norm, "active": True},
+            {"tenant_id": tenant_id, "process_id": process_id, "severity": sev_norm.upper(), "active": True},
+            {"tenant_id": tenant_id, "process_id": process_id, "severity": None, "active": True},
+            {"tenant_id": tenant_id, "process_id": None, "severity": sev_norm, "active": True},
+        ]:
+            stmt = select(SLAPolicy).filter_by(**filter_kwargs)
+            policy = (await session.execute(stmt)).scalars().first()
+            if policy:
+                break
+
+        if policy:
+            if getattr(policy, "duration_minutes", None):
+                return created_at + timedelta(minutes=policy.duration_minutes), False
+            if getattr(policy, "resolution_target_hours", None):
+                return created_at + timedelta(hours=policy.resolution_target_hours), False
+
+        fallback_hours = cls.DEFAULT_FALLBACK_HOURS.get(sev_norm.lower(), 48)
+        return created_at + timedelta(hours=fallback_hours), True
+
+    @classmethod
+    def calculate_status(
+        cls,
+        created_at: datetime,
+        due_at: Optional[datetime],
+        closed_at: Optional[datetime],
+        current_time: Optional[datetime] = None,
+        policy: Optional[SLAPolicy] = None,
+        explicit_state: Optional[str] = None,
+    ) -> str:
+        """Compute SLA status string (ON_TRACK, DUE_SOON, AT_RISK, BREACHED, COMPLETED, PAUSED, CANCELLED)."""
+        if explicit_state in ("PAUSED", "CANCELLED"):
+            return explicit_state
+        if not due_at:
+            return "ON_TRACK"
+
+        now = current_time or datetime.now(timezone.utc)
+        if closed_at is not None:
+            return "BREACHED" if closed_at > due_at else "COMPLETED"
+        if now > due_at:
+            return "BREACHED"
+
+        total_seconds = max((due_at - created_at).total_seconds(), 1.0)
+        remaining_seconds = (due_at - now).total_seconds()
+        remaining_pct = (remaining_seconds / total_seconds) * 100.0
+
+        warn_threshold_pct = (
+            getattr(policy, "warning_threshold_percent", None)
+            or getattr(policy, "warning_threshold_pct", None)
+            or 80
+        )
+        due_soon_remaining_pct = max(100.0 - warn_threshold_pct, 5.0)
+        if remaining_pct <= due_soon_remaining_pct * 0.5 or remaining_seconds <= 4 * 3600 and remaining_pct <= 20.0:
+            if remaining_pct <= 5.0:
+                return "AT_RISK"
+            if remaining_pct <= due_soon_remaining_pct:
+                return "DUE_SOON"
+        if remaining_pct <= due_soon_remaining_pct:
+            return "DUE_SOON"
+        return "ON_TRACK"
+
     @classmethod
     async def get_policy_for_stage(
         cls, 
