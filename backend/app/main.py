@@ -56,7 +56,11 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# CORS configuration
+# Security headers & request context middlewares (added BEFORE CORSMiddleware so CORS is outermost)
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RequestContextMiddleware)
+
+# CORS configuration (outermost middleware so error responses still receive CORS headers)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
@@ -65,10 +69,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Security headers middleware
-app.add_middleware(SecurityHeadersMiddleware)
-app.add_middleware(RequestContextMiddleware)
 
 # Exception handlers
 app.add_exception_handler(QEMSAPIException, qems_exception_handler)
