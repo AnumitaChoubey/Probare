@@ -39,7 +39,7 @@ export const CorrectiveActionsHub: React.FC = () => {
     setActiveSection('QUALITY EVENTS');
   };
 
-  const openCount = allCapas.filter((c) => c.status === 'Open').length;
+  const openCount = allCapas.filter((c) => c.status === 'Open' || c.status === 'Not Started').length;
   const inProgressCount = allCapas.filter((c) => c.status === 'In Progress').length;
   const completedCount = allCapas.filter((c) => c.status === 'Completed').length;
 
@@ -154,6 +154,7 @@ export const CorrectiveActionsHub: React.FC = () => {
                           : 'bg-qems-bg-surface text-qems-text-secondary border-qems-border '
                       }`}
                     >
+                      <option value="Not Started">Not Started</option>
                       <option value="Open">Open</option>
                       <option value="In Progress">In Progress</option>
                       <option value="Completed">Completed</option>

@@ -38,8 +38,13 @@ export const DisputeCenter: React.FC = () => {
   );
 
   const [selectedDisputeId, setSelectedDisputeId] = useState<string>(
-    disputeEvents[0]?.id || 'QEMS-2026-001284'
+    disputeEvents[0]?.id || ''
   );
+  React.useEffect(() => {
+    if ((!selectedDisputeId || !disputeEvents.some(e => e.id === selectedDisputeId)) && disputeEvents.length > 0) {
+      setSelectedDisputeId(disputeEvents[0].id);
+    }
+  }, [disputeEvents, selectedDisputeId]);
   const [qaDecision, setQaDecision] = useState<'Accept Error' | 'Overturn' | 'Partially Accept' | 'Escalate'>('Overturn');
   const [qaRationale, setQaRationale] = useState('');
   const [discussionMsg, setDiscussionMsg] = useState('');
@@ -229,8 +234,10 @@ export const DisputeCenter: React.FC = () => {
 
               {/* QA Arbitration Action Box */}
               {(currentRole === 'QA Auditor' ||
+                currentRole === 'QA Reviewer' ||
                 currentRole === 'QA Manager' ||
-                currentRole === 'Quality Governance') && (
+                currentRole === 'Quality Governance' ||
+                currentRole === 'System Administrator') && (
                 <form
                   onSubmit={handleResolve}
                   className="p-3.5 rounded border border-qems-brand bg-qems-brand-light/40 space-y-3 text-xs"

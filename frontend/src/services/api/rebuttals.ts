@@ -4,7 +4,11 @@ import { RebuttalRecord, DisputeCategory } from '../../types';
 
 export const rebuttalsApi = {
   submitRebuttal: async (eventId: string, data: { category: DisputeCategory, explanation: string, evidenceFiles: any[] }): Promise<RebuttalRecord> => {
-    const response = await apiClient.post(`/projects/${getActiveProjectId()}/quality-events/${eventId}/rebuttal`, data);
+    const response = await apiClient.post(`/projects/${getActiveProjectId()}/quality-events/${eventId}/rebuttal`, {
+      category: data.category,
+      explanation: data.explanation,
+      evidence_files: data.evidenceFiles || [],
+    });
     return response.data.data;
   },
   

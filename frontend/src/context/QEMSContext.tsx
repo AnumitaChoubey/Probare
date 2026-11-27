@@ -6,7 +6,7 @@ import {
   CorrectiveAction, EffectivenessReview, DisputeCategory, AppTheme,
   AppDensity, SavedViewType, RolePermissions
 } from '../types';
-import { authApi, eventsApi, evidenceApi, rebuttalsApi, rcaApi, capaApi, effectivenessApi, notificationsApi, calibrationsApi } from '../services/api';
+import { authApi, eventsApi, evidenceApi, rebuttalsApi, rcaApi, capaApi, effectivenessApi, notificationsApi, calibrationsApi, communicationsApi } from '../services/api';
 import { projectsApi } from '../services/api/projects';
 import { bulkApi } from '../services/api/bulk';
 import { setActiveProjectId } from '../services/api/client';
@@ -261,7 +261,8 @@ export const QEMSProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateQualityEvent = async (id: string, updates: Partial<QualityEvent>) => {
-    await updateEventMutation.mutateAsync({ id, data: updates });
+    const event = events.find(e => e.id === id);
+    await updateEventMutation.mutateAsync({ id, data: { version: event?.version || 1, ...updates } });
     return true;
   };
 
@@ -301,7 +302,10 @@ export const QEMSProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const addDiscussionMessage = async (errorId: string, message: string) => {
-    console.warn("Discussions API not yet implemented in backend");
+    await communicationsApi.postMessage(errorId, message);
+    queryClient.invalidateQueries({ queryKey: ['communications', errorId] });
+    queryClient.invalidateQueries({ queryKey: ['events'] });
+    addToast({ type: 'success', title: 'Message Posted' });
   };
 
   const markNotificationRead = async (id: string) => {

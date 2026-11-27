@@ -48,6 +48,8 @@ export const ErrorDetailWorkspace: React.FC = () => {
     events,
     currentRole,
     currentUser,
+    projectUsers,
+    sessionData,
     hasPermission,
     submitRebuttal,
     resolveRebuttal,
@@ -100,6 +102,23 @@ export const ErrorDetailWorkspace: React.FC = () => {
   );
   const [aiRcaLoading, setAiRcaLoading] = useState(false);
 
+  React.useEffect(() => {
+    if (!event) return;
+    if (event.rca?.fiveWhys && event.rca.fiveWhys.length > 0) {
+      setWhys(event.rca.fiveWhys.map((w: any) => (typeof w === 'string' ? w : w.answer || w.question || '')));
+    }
+    if (event.rca?.fishboneCategory) {
+      setSelectedFishbone(event.rca.fishboneCategory as FishboneCategory);
+    }
+    if (event.rca?.primaryCategory || event.rootCause) {
+      setPrimaryCause(event.rca?.primaryCategory || event.rootCause || 'System Issue');
+    }
+    if (event.rca?.recurrenceRisk) {
+      const n = Number(event.rca.recurrenceRisk);
+      if (!Number.isNaN(n)) setRcaRecurrence(n);
+    }
+  }, [event?.id, event?.rca]);
+
   // New CAPA Form state
   const [isAddingCapa, setIsAddingCapa] = useState(false);
   const [newCapaTitle, setNewCapaTitle] = useState('');
@@ -140,7 +159,13 @@ export const ErrorDetailWorkspace: React.FC = () => {
       'Effectiveness Review',
       'Closed',
     ];
-    const currentIndex = statusOrder.indexOf(event.status);
+    const normalizedStatus: QualityStatus =
+      event.status === ('CAPA In Progress' as QualityStatus)
+        ? 'Corrective Action'
+        : event.status === ('Decision Recorded' as QualityStatus)
+        ? 'QA Review'
+        : event.status;
+    const currentIndex = statusOrder.indexOf(normalizedStatus);
     if (event.status === 'Overturned') {
       return stepIndex <= 3 ? 'completed' : 'bypassed';
     }
@@ -242,14 +267,18 @@ export const ErrorDetailWorkspace: React.FC = () => {
   const handleCreateCapa = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCapaTitle.trim()) return;
+    const matchedOwner = (projectUsers || []).find(
+      (u: any) => u.id === newCapaOwner || u.name.toLowerCase() === newCapaOwner.trim().toLowerCase()
+    );
+    const resolvedOwnerId = matchedOwner?.id || sessionData?.qems_user_id || newCapaOwner;
     addCorrectiveAction(event.id, {
       title: newCapaTitle,
       description: newCapaMethod || 'Corrective action initiated from RCA findings.',
-      owner: newCapaOwner,
-      ownerRole: 'Quality Reviewer',
+      owner: resolvedOwnerId,
+      ownerRole: matchedOwner?.project_role || 'Quality Reviewer',
       priority: event.severity,
       dueDate: newCapaDueDate,
-      status: 'Open',
+      status: 'Not Started',
       type: newCapaType === 'Other' ? (otherCapaType || 'Other') : newCapaType,
       verificationMethod: newCapaMethod || 'Peer audit verification sample of 10 cases',
       evidenceRequired: ['Audit Log Sign-off', 'Process Verification Record'],
@@ -1230,6 +1259,7 @@ export const ErrorDetailWorkspace: React.FC = () => {
                                   : 'bg-qems-bg-surface text-qems-text-secondary border-qems-border '
                               }`}
                             >
+                              <option value="Not Started">Not Started</option>
                               <option value="Open">Open</option>
                               <option value="In Progress">In Progress</option>
                               <option value="Completed">Completed</option>
@@ -1309,7 +1339,7 @@ export const ErrorDetailWorkspace: React.FC = () => {
                               className="w-full px-2.5 py-1.5 bg-qems-bg-white border border-qems-border rounded text-xs text-qems-text-primary "
                             >
                               <option value="Effective">Effective (Close Event)</option>
-                              <option value="Ineffective">Ineffective (Reopen RCA)</option>
+                              <option value="Not Effective">Ineffective (Reopen CAPA)</option>
                             </select>
                           </div>
                           <div>
