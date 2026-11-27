@@ -45,7 +45,7 @@ async def list_notifications(
             title=n.title,
             message=n.body,
             timestamp=dt_str,
-            read=n.read_at is not None,
+            read=bool(getattr(n, "is_read", False) or getattr(n, "read_at", None) is not None),
             linkId=n.link
         ))
         

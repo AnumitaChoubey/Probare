@@ -5,14 +5,14 @@ import uuid
 import logging
 from datetime import datetime, timezone
 
-from app.models.integration import NotificationEvent, NotificationDelivery, NotificationRule, NotificationTemplate
+from app.models.integration import Notification, NotificationEvent, NotificationDelivery, NotificationRule, NotificationTemplate
 from app.models.core import User, ProjectMember
 
 logger = logging.getLogger(__name__)
 
 class NotificationService:
     """
-    V2 Notification Engine: Handles fan-out of NotificationEvents to NotificationDeliveries across 5 channels.
+    V2 Notification Engine: Handles in-app persistence and fan-out of NotificationEvents to NotificationDeliveries.
     Channels: 'in_app', 'email', 'teams', 'desktop'
     """
     def __init__(self, outbox_service=None):
@@ -29,14 +29,24 @@ class NotificationService:
         event_id: str,
         link: str
     ):
-        """Backwards compatibility for V1 notification calls."""
+        """Create an in-app notification row and emit a V2 NotificationEvent."""
+        notif = Notification(
+            id=str(uuid.uuid4()),
+            tenant_id=tenant_id,
+            user_id=user_id,
+            title=title,
+            body=body,
+            is_read=False,
+            link=link
+        )
+        session.add(notif)
         payload = {
             "title": title,
             "body": body,
             "link": link,
             "user_id": user_id
         }
-        return await self.create_event(
+        await self.create_event(
             session=session,
             tenant_id=tenant_id,
             event_type=notification_type,
@@ -44,6 +54,48 @@ class NotificationService:
             entity_id=event_id,
             payload=payload
         )
+        return notif
+
+    async def get_notifications(
+        self,
+        session: AsyncSession,
+        user_id: str,
+        tenant_id: str,
+        limit: int = 50
+    ) -> List[Notification]:
+        stmt = (
+            select(Notification)
+            .filter_by(user_id=user_id, tenant_id=tenant_id)
+            .order_by(Notification.created_at.desc())
+            .limit(limit)
+        )
+        return list((await session.execute(stmt)).scalars().all())
+
+    async def mark_read(
+        self,
+        session: AsyncSession,
+        notification_id: str,
+        user_id: str,
+        tenant_id: str
+    ) -> None:
+        stmt = select(Notification).filter_by(id=notification_id, user_id=user_id, tenant_id=tenant_id)
+        notif = (await session.execute(stmt)).scalars().first()
+        if notif:
+            notif.is_read = True
+
+    async def mark_all_read(
+        self,
+        session: AsyncSession,
+        user_id: str,
+        tenant_id: str
+    ) -> None:
+        from sqlalchemy import update
+        stmt = (
+            update(Notification)
+            .where(Notification.user_id == user_id, Notification.tenant_id == tenant_id, Notification.is_read == False)
+            .values(is_read=True)
+        )
+        await session.execute(stmt)
     
     @classmethod
     async def create_event(
