@@ -66,9 +66,9 @@ class AuthService:
             session.add(user)
             await session.flush()
             
-            # Ensure a default project exists
+            # Ensure a project exists in this tenant (prefer existing project so users share workspace)
             from app.models.core import Project, ProjectMember, Role, UserRole
-            project_res = await session.execute(select(Project).filter(Project.tenant_id == tenant.id, Project.name == "Default Project"))
+            project_res = await session.execute(select(Project).filter(Project.tenant_id == tenant.id))
             project = project_res.scalars().first()
             if not project:
                 logger.debug("Creating Default Project.")
@@ -254,22 +254,44 @@ class AuthService:
             if pm.role not in roles:
                 roles.append(pm.role)
         
-        # Self-healing: if user is an orphan (0 projects), add them to Default Project
+        # Self-healing: if user has 0 project memberships, attach them to existing tenant project(s) or create Default Project
         if not accessible_projects:
             from app.models.core import Project
-            default_proj_res = await session.execute(
-                select(Project).filter(Project.tenant_id == external_tenant_id, Project.name == "Default Project")
+            proj_res = await session.execute(
+                select(Project).filter(Project.tenant_id == user.tenant_id)
             )
-            default_proj = default_proj_res.scalars().first()
-            if default_proj:
+            tenant_projects = list(proj_res.scalars().all())
+            if not tenant_projects:
+                default_proj = Project(
+                    id=str(uuid.uuid4()),
+                    tenant_id=user.tenant_id,
+                    name="Default Project",
+                )
+                session.add(default_proj)
+                await session.flush()
+                tenant_projects = [default_proj]
+
+            is_admin_user = (
+                "System Administrator" in roles
+                or "Administrator" in roles
+                or user.email in ["charanchandra1006@gmail.com", "charanchandra200623@gmail.com"]
+            )
+            assigned_role = "System Administrator" if is_admin_user else "Frontline Employee"
+            projects_to_join = tenant_projects if is_admin_user else [tenant_projects[0]]
+
+            for proj in projects_to_join:
                 new_pm = ProjectMember(
-                    project_id=default_proj.id,
+                    id=str(uuid.uuid4()),
+                    project_id=proj.id,
                     user_id=user.id,
-                    role="System Administrator" if user.email in ["charanchandra1006@gmail.com", "charanchandra200623@gmail.com"] else "Frontline Employee"
+                    role=assigned_role,
                 )
                 session.add(new_pm)
-                await session.commit()
-                accessible_projects = [default_proj.id]
+                accessible_projects.append(proj.id)
+
+            if assigned_role not in roles:
+                roles.append(assigned_role)
+            await session.commit()
         
         # Provide an exact mapping from recognized Frontend roles to Backend permissions
         # This acts as the Server-Authoritative source of truth, removing UI hardcodes.
