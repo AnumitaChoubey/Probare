@@ -550,7 +550,7 @@ export const QualityEventsTable: React.FC = () => {
               ) : (
                 paginatedEvents.map((ev) => {
                   const isSelected = selectedIds.includes(ev.id);
-                  const isHeroCase = ev.id === 'QEMS-2026-001284';
+                  const isHeroCase = ev.severity === 'CRITICAL' && ev.slaStatus === 'Breached';
 
                   return (
                     <tr

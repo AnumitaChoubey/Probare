@@ -156,24 +156,23 @@ export const CommandCenter: React.FC = () => {
     .slice(0, 5)
     .map(([name, count]) => ({ name, count }));
 
-  // Trend Data for 14 Days (Mocked visually based on actual total for demo)
-  const generateTrendData = () => {
+  // Deterministic 14-day trend derived from real quality events
+  const trendData = React.useMemo(() => {
     const data = [];
-    let currentVol = 12;
     for (let i = 14; i >= 0; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
-      currentVol = Math.max(5, Math.min(30, currentVol + (Math.random() * 8 - 4)));
+      const isoDay = d.toISOString().slice(0, 10);
+      const dayEvents = events.filter((ev) => (ev.date || '').slice(0, 10) === isoDay);
       data.push({
         date: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        volume: Math.round(currentVol),
-        critical: Math.round(currentVol * 0.2),
-        rebuttals: Math.round(currentVol * 0.15)
+        volume: dayEvents.length,
+        critical: dayEvents.filter((ev) => ev.severity === 'CRITICAL').length,
+        rebuttals: dayEvents.filter((ev) => Boolean(ev.rebuttal) || ev.status === 'Rebuttal Pending').length,
       });
     }
     return data;
-  };
-  const trendData = React.useMemo(() => generateTrendData(), [events.length]);
+  }, [events]);
 
 
   const openEvent = (id: string) => {
@@ -214,13 +213,15 @@ export const CommandCenter: React.FC = () => {
           </div>
 
           <div className="flex items-center space-x-2 shrink-0">
-            <button
-              onClick={() => openEvent('PROBARE-2026-001284')}
-              className="px-3 py-1.5 bg-qems-brand-light hover:bg-qems-brand-light :bg-indigo-900/50 text-qems-brand-dark border border-qems-brand rounded-md text-xs font-semibold flex items-center space-x-1.5 transition"
-            >
-              <Zap className="w-3.5 h-3.5 text-qems-brand-dark " />
-              <span>Sample Case: PROBARE-2026-001284</span>
-            </button>
+            {events.length > 0 && (
+              <button
+                onClick={() => openEvent((events.find((e) => e.severity === 'CRITICAL') || events[0]).id)}
+                className="px-3 py-1.5 bg-qems-brand-light hover:bg-qems-brand-light :bg-indigo-900/50 text-qems-brand-dark border border-qems-brand rounded-md text-xs font-semibold flex items-center space-x-1.5 transition"
+              >
+                <Zap className="w-3.5 h-3.5 text-qems-brand-dark " />
+                <span>Priority Case: {(events.find((e) => e.severity === 'CRITICAL') || events[0]).id.slice(0, 18)}</span>
+              </button>
+            )}
             <button
               onClick={() => setActiveSection('QUALITY EVENTS')}
               className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 :bg-slate-200 text-white rounded-md text-xs font-semibold flex items-center space-x-1.5 transition"

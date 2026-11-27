@@ -134,7 +134,7 @@ export const CommandPalette: React.FC = () => {
           <input
             autoFocus
             type="text"
-            placeholder="Type a command or search records (e.g. PROBARE-2026-001284, Sarah, SOP-PAY-014, RCA)..."
+            placeholder="Type a command or search records (e.g. QEMS-2026, employee name, SOP, RCA)..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="flex-1 bg-transparent text-xs text-qems-text-primary placeholder-slate-400 focus:outline-none"
@@ -179,12 +179,14 @@ export const CommandPalette: React.FC = () => {
             {theme === 'dark' ? <Sun className="w-3 h-3 text-amber-400" /> : <Moon className="w-3 h-3 text-qems-text-secondary" />}
             <span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'} (D)</span>
           </button>
-          <button
-            onClick={() => handleSelectEvent('PROBARE-2026-001284')}
-            className="px-2 py-1 bg-qems-bg-secondary text-qems-text-secondary font-medium rounded hover:bg-slate-200 :bg-slate-700 flex items-center space-x-1 shrink-0 font-mono border border-qems-border "
-          >
-            <span>Hero Case PROBARE-001284</span>
-          </button>
+          {events.length > 0 && (
+            <button
+              onClick={() => handleSelectEvent(events[0].id)}
+              className="px-2 py-1 bg-qems-bg-secondary text-qems-text-secondary font-medium rounded hover:bg-slate-200 :bg-slate-700 flex items-center space-x-1 shrink-0 font-mono border border-qems-border "
+            >
+              <span>Latest Case: {events[0].id.slice(0, 16)}</span>
+            </button>
+          )}
         </div>
 
         {/* Results List */}

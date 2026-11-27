@@ -8,6 +8,7 @@ import {
 } from '../types';
 import { authApi, eventsApi, evidenceApi, rebuttalsApi, rcaApi, capaApi, effectivenessApi, notificationsApi, calibrationsApi, communicationsApi } from '../services/api';
 import { projectsApi } from '../services/api/projects';
+import { auditApi } from '../services/api/audit';
 import { bulkApi } from '../services/api/bulk';
 import { setActiveProjectId } from '../services/api/client';
 
@@ -165,6 +166,42 @@ export const QEMSProvider: React.FC<{ children: React.ReactNode }> = ({ children
     queryFn: () => projectsApi.getUsers(activeProjectId),
     enabled: !!activeProjectId
   });
+
+  const { data: auditTrailRaw = [] } = useQuery({
+    queryKey: ['auditTrail', activeProjectId],
+    queryFn: () => auditApi.getTrail({ limit: 50 }),
+    enabled: !!activeProjectId
+  });
+
+  const auditTrail: AuditEvent[] = React.useMemo(() => {
+    const userMap: Record<string, string> = {};
+    (projectUsers || []).forEach((u: any) => { userMap[u.id] = u.name; });
+    return (auditTrailRaw || []).map((log: any) => ({
+      id: log.id,
+      errorId: log.entity_id,
+      who: userMap[log.actor_id] || log.actor_id || 'System',
+      role: 'System',
+      what: log.action,
+      when: log.timestamp || '',
+      previousValue: log.old_value ? (typeof log.old_value === 'string' ? log.old_value : JSON.stringify(log.old_value)) : undefined,
+      newValue: log.new_value ? (typeof log.new_value === 'string' ? log.new_value : JSON.stringify(log.new_value)) : undefined,
+      reason: log.reason || undefined,
+    }));
+  }, [auditTrailRaw, projectUsers]);
+
+  const slaPolicies: SLAPolicy[] = React.useMemo(() => {
+    return (taxonomy?.sla_policies || []).map((p: any) => ({
+      id: p.id,
+      name: p.name || `${p.severity} SLA`,
+      processArea: p.process_id || p.processArea || 'All',
+      severity: p.severity,
+      resolutionTargetHours: p.target_hours ?? p.resolutionTargetHours,
+      rebuttalWindowHours: p.rebuttal_window_hours ?? 48,
+      qaResponseHours: p.qa_response_hours ?? 24,
+      escalationWindowHours: p.escalation_window_hours ?? 72,
+      warningThresholdPercent: p.warning_threshold_percent ?? 80,
+    }));
+  }, [taxonomy]);
 
   const [activeSection, setActiveSection] = useState<NavSection>('COMMAND CENTER');
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
@@ -357,10 +394,10 @@ export const QEMSProvider: React.FC<{ children: React.ReactNode }> = ({ children
       theme, setTheme, toggleTheme,
       activeSavedView, setActiveSavedView, paretoDrillDownCategory, setParetoDrillDownCategory,
       activeSection, setActiveSection, selectedEventId, setSelectedEventId,
-      events, calibrations, slaPolicies: [], notifications, toasts, addToast, removeToast,
+      events, calibrations, slaPolicies, notifications, toasts, addToast, removeToast,
       isCommandPaletteOpen, setIsCommandPaletteOpen, isAiDrawerOpen, setIsAiDrawerOpen,
       isNewErrorModalOpen, setIsNewErrorModalOpen, isProfileModalOpen, setIsProfileModalOpen,
-      isLoginModalOpen, setIsLoginModalOpen, searchQuery, setSearchQuery, auditTrail: [],
+      isLoginModalOpen, setIsLoginModalOpen, searchQuery, setSearchQuery, auditTrail,
       addQualityEvent, updateQualityEvent, updateEventStatus, submitRebuttal, resolveRebuttal,
       saveRCA, addCorrectiveAction, updateCorrectiveActionStatus, submitEffectivenessReview,
       addDiscussionMessage, markNotificationRead, markAllNotificationsRead, bulkAssign, bulkUpdateStatus,

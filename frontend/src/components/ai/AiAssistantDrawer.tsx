@@ -74,7 +74,7 @@ export const AiAssistantDrawer: React.FC = () => {
       const fallbackMsg: AiMessage = {
         id: `ai-${Date.now()}`,
         sender: 'ai',
-        text: `Analysis of "${query}": Based on current QEMS quality records, Wire Transfer Verification (SOP-PAY-014) exhibits a 42% rebuttal overturn rate primarily driven by UI layout collapsing in CRM v2026.3. Recommend adding mandatory Swift validation before form submission.`,
+        text: `Unable to reach the live AI endpoint for "${query}". Currently tracking ${events.length} quality event(s) in this project.`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, fallbackMsg]);
@@ -85,7 +85,7 @@ export const AiAssistantDrawer: React.FC = () => {
 
   const quickPrompts = [
     'Analyze quality trends for this week',
-    'Explain grounds for overturning QEMS-2026-001284',
+    events[0] ? `Explain grounds for reviewing ${events[0].id}` : 'Summarize active high-severity quality events',
     'Suggest 5 Whys for recurring calculation errors',
     'Which SOP has the highest dispute rate?',
   ];

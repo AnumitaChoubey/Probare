@@ -75,7 +75,7 @@ export const CalibrationCenter: React.FC = () => {
   };
 
   const getSampleCaseId = (session: any) => {
-    return session?.sampleCaseId || session?.sampleInteractionId || 'QEMS-2026-001284';
+    return session?.sampleCaseId || session?.sampleInteractionId || 'No Sample Linked';
   };
 
   const getScheduledDate = (session: any) => {

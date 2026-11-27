@@ -19,53 +19,132 @@ export const QualityIntelligence: React.FC = () => {
   const teamsList = taxonomy?.teams || [];
   const [selectedTimeframe, setSelectedTimeframe] = useState<'30d' | '90d' | '12m'>('30d');
 
-  // Compute intelligence metrics
-  const totalEvents = events.length;
-  const criticalCount = events.filter((e) => e.severity === 'CRITICAL').length;
-  const rebuttedEvents = events.filter((e) => e.rebuttal !== undefined);
-  const overturnedCount = events.filter((e) => e.status === 'Overturned').length;
+  // Filter events by selected timeframe
+  const cutoffMs = React.useMemo(() => {
+    const days = selectedTimeframe === '30d' ? 30 : selectedTimeframe === '90d' ? 90 : 365;
+    return Date.now() - days * 24 * 3600 * 1000;
+  }, [selectedTimeframe]);
 
-  const overturnRate = Math.round((overturnedCount / Math.max(1, rebuttedEvents.length)) * 100);
-  const ftrRate = 88.4;
-  const slaCompliance = 95.2;
+  const filteredEvents = React.useMemo(() => {
+    return events.filter((e) => {
+      if (!e.date) return true;
+      const t = Date.parse(e.date);
+      return Number.isNaN(t) || t >= cutoffMs;
+    });
+  }, [events, cutoffMs]);
 
-  // Process areas
-  const processes = [
-    'Payment Operations',
-    'Claims Adjudication',
-    'KYC & Identity',
-    'Customer Support',
-    'Billing & Invoicing',
-  ];
+  // Compute real intelligence metrics from filtered events
+  const totalEvents = filteredEvents.length;
+  const criticalCount = filteredEvents.filter((e) => e.severity === 'CRITICAL').length;
+  const escalatedOrCritical = filteredEvents.filter((e) => e.severity === 'CRITICAL' || e.status === 'Escalated').length;
+  const rebuttedEvents = filteredEvents.filter((e) => e.rebuttal !== undefined || e.status === 'Rebuttal Pending' || e.status === 'Overturned' || e.status === 'Upheld');
+  const overturnedCount = filteredEvents.filter((e) => e.status === 'Overturned').length;
+
+  const overturnRate = rebuttedEvents.length > 0 ? Math.round((overturnedCount / rebuttedEvents.length) * 100) : 0;
+  const ftrRate = totalEvents > 0 ? Math.round(((totalEvents - escalatedOrCritical) / totalEvents) * 1000) / 10 : 100;
+  const slaCompliance = totalEvents > 0 ? Math.round((filteredEvents.filter((e) => e.slaStatus !== 'Breached').length / totalEvents) * 1000) / 10 : 100;
+
+  // Dynamic process areas and teams derived from taxonomy + real events
+  const processes = Array.from(
+    new Set([
+      ...Object.keys(taxonomy?.processes || {}),
+      ...filteredEvents.map((e) => e.processArea).filter(Boolean),
+    ])
+  );
+  const allTeams = Array.from(
+    new Set([
+      ...teamsList,
+      ...filteredEvents.map((e) => e.team).filter(Boolean),
+    ])
+  );
 
   // Heatmap matrix: Team vs Process Area counts
   const heatmapData: Record<string, Record<string, number>> = {};
-  teamsList.forEach((t: string) => {
+  allTeams.forEach((t: string) => {
     heatmapData[t] = {};
     processes.forEach((p) => {
       heatmapData[t][p] = 0;
     });
   });
 
-  events.forEach((ev) => {
+  filteredEvents.forEach((ev) => {
     if (heatmapData[ev.team] && heatmapData[ev.team][ev.processArea] !== undefined) {
       heatmapData[ev.team][ev.processArea] += 1;
     }
   });
 
-  // Top Repeat Defect Patterns
-  const repeatEmployees = [
-    { name: 'Sarah Williams', count: 6, team: 'Claims Operations', primaryError: 'Calculation Discrepancy' },
-    { name: 'James Martinez', count: 5, team: 'Payment Operations', primaryError: 'Missing SWIFT Code' },
-    { name: 'David Kim', count: 4, team: 'KYC & Onboarding', primaryError: 'ID Verification Timeout' },
-    { name: 'Emily Watson', count: 4, team: 'Tier 1 Support', primaryError: 'Unverified Account Release' },
-  ];
+  // Top Repeat Defect Patterns computed dynamically from events
+  const empMap: Record<string, { name: string; count: number; team: string; errors: Record<string, number> }> = {};
+  filteredEvents.forEach((ev) => {
+    if (!ev.employee || ev.employee === 'Unassigned') return;
+    if (!empMap[ev.employee]) {
+      empMap[ev.employee] = { name: ev.employee, count: 0, team: ev.team || 'Operations', errors: {} };
+    }
+    empMap[ev.employee].count += 1;
+    const errKey = ev.errorType || 'Procedural Error';
+    empMap[ev.employee].errors[errKey] = (empMap[ev.employee].errors[errKey] || 0) + 1;
+  });
+
+  const repeatEmployees = Object.values(empMap)
+    .filter((emp) => emp.count >= 2)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 4)
+    .map((emp) => {
+      const topErr = Object.entries(emp.errors).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Procedural Error';
+      return { name: emp.name, count: emp.count, team: emp.team, primaryError: topErr };
+    });
+
+  const repeatDefectCount = Object.values(empMap).filter((e) => e.count >= 2).reduce((sum, e) => sum + e.count, 0);
+  const repeatRecurrenceRate = totalEvents > 0 ? Math.round((repeatDefectCount / totalEvents) * 1000) / 10 : 0;
+
+  // SOP Procedural Clarity Gap Index computed dynamically from events
+  const sopMap: Record<string, { id: string; name: string; total: number; rebuttals: number; overturns: number }> = {};
+  filteredEvents.forEach((ev) => {
+    const sid = ev.sopId || 'UNSPECIFIED';
+    if (!sopMap[sid]) {
+      sopMap[sid] = { id: sid, name: ev.sopTitle || sid, total: 0, rebuttals: 0, overturns: 0 };
+    }
+    sopMap[sid].total += 1;
+    if (ev.rebuttal || ev.status === 'Rebuttal Pending' || ev.status === 'Overturned' || ev.status === 'Upheld') {
+      sopMap[sid].rebuttals += 1;
+    }
+    if (ev.status === 'Overturned') {
+      sopMap[sid].overturns += 1;
+    }
+  });
+
+  const sopDrivers = Object.values(sopMap)
+    .map((s) => {
+      const pct = s.rebuttals > 0 ? Math.round((s.overturns / s.rebuttals) * 100) : 0;
+      const status = pct >= 35 ? 'Revision Queued' : pct >= 20 ? 'Under Governance Review' : 'Active';
+      return { id: s.id, name: s.name, overturns: `${pct}%`, pct, total: s.total, status };
+    })
+    .sort((a, b) => b.pct - a.pct || b.total - a.total)
+    .slice(0, 4);
 
   const handleExportReport = () => {
+    const rows = [
+      ['Metric', 'Value'],
+      ['Timeframe', selectedTimeframe],
+      ['Total Events', String(totalEvents)],
+      ['Critical Events', String(criticalCount)],
+      ['First-Time-Right (%)', String(ftrRate)],
+      ['Rebuttal Overturn Rate (%)', String(overturnRate)],
+      ['SLA Adherence (%)', String(slaCompliance)],
+      ['Repeat Recurrence (%)', String(repeatRecurrenceRate)],
+    ];
+    const csv = rows.map((r) => r.map((v) => `"${v.replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `probare-quality-intelligence-${selectedTimeframe}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
     addToast({
       type: 'success',
       title: 'Executive Quality Briefing Exported',
-      description: 'Analytics dossier exported in PDF/CSV audit bundle format.',
+      description: `Exported ${totalEvents} records (${selectedTimeframe}) in CSV briefing format.`,
     });
   };
 
@@ -152,15 +231,15 @@ export const QualityIntelligence: React.FC = () => {
             SLA Resolution Adherence
           </span>
           <div className="text-xl font-bold font-mono text-qems-text-primary mt-1">{slaCompliance}%</div>
-          <div className="text-[11px] text-qems-success mt-0.5">+1.4% vs prior cycle</div>
+          <div className="text-[11px] text-qems-success mt-0.5">{totalEvents} tracked cases ({criticalCount} critical)</div>
         </div>
 
         <div className="bg-qems-bg-white border border-qems-border rounded-lg p-3.5">
           <span className="text-[10px] font-bold uppercase tracking-wider text-qems-text-disabled ">
             Repeat Defect Recurrence
           </span>
-          <div className="text-xl font-bold font-mono text-qems-warning mt-1">11.8%</div>
-          <div className="text-[11px] text-qems-text-muted mt-0.5">Down from 16.2% Q2</div>
+          <div className="text-xl font-bold font-mono text-qems-warning mt-1">{repeatRecurrenceRate}%</div>
+          <div className="text-[11px] text-qems-text-muted mt-0.5">{repeatEmployees.length} repeat coaching profile(s)</div>
         </div>
       </div>
 
@@ -195,34 +274,42 @@ export const QualityIntelligence: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 ">
-              {teamsList.map((team: string) => (
-                <tr key={team} className="hover:bg-qems-bg-surface/80 :bg-slate-800/50">
-                  <td className="py-2.5 px-3 font-semibold text-qems-text-primary whitespace-nowrap bg-qems-bg-surface/50 ">
-                    {team}
+              {allTeams.length === 0 ? (
+                <tr>
+                  <td colSpan={Math.max(2, processes.length + 1)} className="py-6 text-center text-qems-text-disabled text-xs">
+                    No team/process defect data recorded for this timeframe.
                   </td>
-                  {processes.map((proc) => {
-                    const count = heatmapData[team]?.[proc] || 0;
-                    const bgStyle =
-                      count >= 7
-                        ? 'bg-rose-100 text-rose-900 font-bold border border-rose-300 '
-                        : count >= 3
-                        ? 'bg-amber-100 text-amber-900 font-semibold border border-amber-300 '
-                        : count > 0
-                        ? 'bg-qems-success-bg text-emerald-800 border border-emerald-200 '
-                        : 'bg-qems-bg-surface text-qems-text-disabled border border-qems-border ';
-
-                    return (
-                      <td key={proc} className="py-2.5 px-3 text-center">
-                        <span
-                          className={`inline-block w-8 py-0.5 rounded font-mono text-xs ${bgStyle}`}
-                        >
-                          {count}
-                        </span>
-                      </td>
-                    );
-                  })}
                 </tr>
-              ))}
+              ) : (
+                allTeams.map((team: string) => (
+                  <tr key={team} className="hover:bg-qems-bg-surface/80 :bg-slate-800/50">
+                    <td className="py-2.5 px-3 font-semibold text-qems-text-primary whitespace-nowrap bg-qems-bg-surface/50 ">
+                      {team}
+                    </td>
+                    {processes.map((proc) => {
+                      const count = heatmapData[team]?.[proc] || 0;
+                      const bgStyle =
+                        count >= 7
+                          ? 'bg-rose-100 text-rose-900 font-bold border border-rose-300 '
+                          : count >= 3
+                          ? 'bg-amber-100 text-amber-900 font-semibold border border-amber-300 '
+                          : count > 0
+                          ? 'bg-qems-success-bg text-emerald-800 border border-emerald-200 '
+                          : 'bg-qems-bg-surface text-qems-text-disabled border border-qems-border ';
+
+                      return (
+                        <td key={proc} className="py-2.5 px-3 text-center">
+                          <span
+                            className={`inline-block w-8 py-0.5 rounded font-mono text-xs ${bgStyle}`}
+                          >
+                            {count}
+                          </span>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -247,28 +334,37 @@ export const QualityIntelligence: React.FC = () => {
           </div>
 
           <div className="mt-3 space-y-2.5">
-            {repeatEmployees.map((emp) => (
-              <div
-                key={emp.name}
-                className="p-2.5 rounded border border-qems-border bg-qems-bg-surface/60 flex items-center justify-between text-xs"
-              >
-                <div>
-                  <div className="font-bold text-qems-text-primary ">{emp.name}</div>
-                  <div className="text-[11px] text-qems-text-muted ">
-                    {emp.team} • Frequent issue: <strong className="text-qems-text-secondary ">{emp.primaryError}</strong>
+            {repeatEmployees.length === 0 ? (
+              <div className="p-4 text-center text-xs text-qems-text-disabled border border-dashed border-qems-border rounded">
+                No repeat employee defect patterns (&ge;2 occurrences) detected in this window.
+              </div>
+            ) : (
+              repeatEmployees.map((emp) => (
+                <div
+                  key={emp.name}
+                  className="p-2.5 rounded border border-qems-border bg-qems-bg-surface/60 flex items-center justify-between text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-qems-text-primary ">{emp.name}</div>
+                    <div className="text-[11px] text-qems-text-muted ">
+                      {emp.team} • Frequent issue: <strong className="text-qems-text-secondary ">{emp.primaryError}</strong>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center space-x-2">
+                    <span className="font-mono font-bold text-qems-warning-dark px-2 py-0.5 bg-qems-warning-bg rounded border border-amber-200 text-xs">
+                      {emp.count} Defects
+                    </span>
+                    <button
+                      onClick={() => addToast({ type: 'info', title: 'Coaching Flagged', description: `Coaching follow-up noted for ${emp.name} (${emp.primaryError}).` })}
+                      className="px-2.5 py-1 bg-qems-bg-white border border-qems-border rounded text-qems-text-secondary font-medium hover:bg-qems-brand-light :bg-indigo-950/40 hover:text-qems-brand-dark :text-indigo-300 transition"
+                    >
+                      Assign Coaching
+                    </button>
                   </div>
                 </div>
-
-                <div className="flex items-center space-x-2">
-                  <span className="font-mono font-bold text-qems-warning-dark px-2 py-0.5 bg-qems-warning-bg rounded border border-amber-200 text-xs">
-                    {emp.count} Defects
-                  </span>
-                  <button className="px-2.5 py-1 bg-qems-bg-white border border-qems-border rounded text-qems-text-secondary font-medium hover:bg-qems-brand-light :bg-indigo-950/40 hover:text-qems-brand-dark :text-indigo-300 transition">
-                    Assign Coaching
-                  </button>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 
@@ -289,31 +385,32 @@ export const QualityIntelligence: React.FC = () => {
           </div>
 
           <div className="mt-3 space-y-2 text-xs">
-            {[
-              { id: 'SOP-PAY-014', name: 'Wire Transfer Verification', overturns: '42%', status: 'Revision Queued' },
-              { id: 'SOP-CLM-088', name: 'Emergency Medical Adjudication', overturns: '38%', status: 'Under Governance Review' },
-              { id: 'SOP-KYC-201', name: 'Document Authenticity Standards', overturns: '29%', status: 'Stable' },
-              { id: 'SOP-CS-102', name: 'Authentication Bypass Protocol', overturns: '24%', status: 'Active' },
-            ].map((sop) => (
-              <div
-                key={sop.id}
-                className="p-2.5 rounded border border-qems-border bg-qems-bg-white flex items-center justify-between"
-              >
-                <div>
-                  <div className="font-bold font-mono text-qems-brand-dark ">{sop.id}</div>
-                  <div className="text-[11px] text-qems-text-muted ">{sop.name}</div>
-                </div>
-                <div className="flex items-center space-x-2 text-right">
-                  <div>
-                    <span className="font-mono font-bold text-qems-text-primary block">{sop.overturns}</span>
-                    <span className="text-[10px] text-qems-text-disabled ">Overturn rate</span>
-                  </div>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-qems-bg-secondary text-qems-text-secondary ">
-                    {sop.status}
-                  </span>
-                </div>
+            {sopDrivers.length === 0 ? (
+              <div className="p-4 text-center text-xs text-qems-text-disabled border border-dashed border-qems-border rounded">
+                No SOP-linked quality events recorded in this timeframe.
               </div>
-            ))}
+            ) : (
+              sopDrivers.map((sop) => (
+                <div
+                  key={sop.id}
+                  className="p-2.5 rounded border border-qems-border bg-qems-bg-white flex items-center justify-between"
+                >
+                  <div>
+                    <div className="font-bold font-mono text-qems-brand-dark ">{sop.id}</div>
+                    <div className="text-[11px] text-qems-text-muted ">{sop.name} ({sop.total} events)</div>
+                  </div>
+                  <div className="flex items-center space-x-2 text-right">
+                    <div>
+                      <span className="font-mono font-bold text-qems-text-primary block">{sop.overturns}</span>
+                      <span className="text-[10px] text-qems-text-disabled ">Overturn rate</span>
+                    </div>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-qems-bg-secondary text-qems-text-secondary ">
+                      {sop.status}
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>

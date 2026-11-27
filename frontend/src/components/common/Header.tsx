@@ -366,8 +366,8 @@ export const Header: React.FC = () => {
                   <span className="text-qems-text-primary font-semibold">Fast Error Entry (60s)</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-qems-text-muted ">Disputed Reference Case</span>
-                  <span className="text-qems-brand-dark font-semibold">PROBARE-2026-001284</span>
+                  <span className="text-qems-text-muted ">Active Navigation</span>
+                  <span className="text-qems-brand-dark font-semibold">Role-Scoped Workflows</span>
                 </div>
               </div>
               <p className="text-[11px] text-qems-text-muted ">
