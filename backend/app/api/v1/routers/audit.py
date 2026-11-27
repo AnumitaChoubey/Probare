@@ -38,7 +38,7 @@ async def get_audit_trail(
     if action:
         stmt = stmt.filter_by(action=action)
         
-    stmt = stmt.order_by(AuditEvent.timestamp.desc()).limit(limit).offset(offset)
+    stmt = stmt.order_by(AuditEvent.created_at.desc()).limit(limit).offset(offset)
     
     events = (await db.execute(stmt)).scalars().all()
     
@@ -52,7 +52,7 @@ async def get_audit_trail(
             "old_value": event.old_value,
             "new_value": event.new_value,
             "reason": event.reason,
-            "timestamp": event.timestamp.isoformat() if event.timestamp else None
+            "timestamp": event.created_at.isoformat() if event.created_at else None
         }
         for event in events
     ]
