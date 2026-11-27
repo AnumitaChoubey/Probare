@@ -43,6 +43,7 @@ export const Header: React.FC = () => {
     setSelectedEventId,
     setActiveSection,
     resetDemoData,
+    addToast,
     theme,
     toggleTheme,
     sessionData,

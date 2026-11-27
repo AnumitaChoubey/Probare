@@ -11,14 +11,14 @@ export const reportsApi = {
     return response.data;
   },
 
-  triggerRun: async (templateId: str, format: str = "csv") => {
+  triggerRun: async (templateId: string, format: string = "csv") => {
     const response = await apiClient.post(`/projects/${getActiveProjectId()}/reports/templates/${templateId}/run`, {
       export_format: format
     });
     return response.data;
   },
 
-  getRunStatus: async (runId: str) => {
+  getRunStatus: async (runId: string) => {
     const response = await apiClient.get(`/projects/${getActiveProjectId()}/reports/runs/${runId}`);
     return response.data;
   }

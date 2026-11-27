@@ -12,7 +12,8 @@ import {
   FileText,
   Settings,
 } from 'lucide-react';
-import { UserRole, NavSection } from '../../context/QEMSContext';
+import { UserRole } from '../types';
+import { NavSection } from '../context/QEMSContext';
 
 export interface NavItemDef {
   id: NavSection;

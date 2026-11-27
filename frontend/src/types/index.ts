@@ -207,6 +207,7 @@ export interface QualityEvent {
   employeeId: string;
   employeeRole?: string;
   team: string;
+  teamId?: string;
   processArea: string;
   subCategory: string;
   errorType: string;

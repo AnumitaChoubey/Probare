@@ -27,7 +27,7 @@ interface QEMSContextType {
   sessionData: any;
   taxonomy: any;
   projectUsers: any[];
-  hasPermission: (permission: keyof RolePermissions) => boolean;
+  hasPermission: (permission: keyof RolePermissions | string) => boolean;
   theme: AppTheme; setTheme: (theme: AppTheme) => void; toggleTheme: () => void;
   activeSavedView: SavedViewType; setActiveSavedView: (view: SavedViewType) => void;
   paretoDrillDownCategory: string | null; setParetoDrillDownCategory: (category: string | null) => void;
@@ -192,7 +192,7 @@ export const QEMSProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!sessionData?.permissions) return false;
     // Map frontend camelCase permission checks to backend SNAKE_CASE permissions if necessary,
     // or rely on explicit backend strings.
-    return sessionData.permissions.includes(permission as string);
+    return (sessionData.permissions as string[]).includes(permission as string);
   };
 
   const addToast = (toast: Omit<ToastMessage, 'id'>) => {

@@ -3,10 +3,13 @@ import { UserRole, RolePermissions } from '../../types';
 
 export interface AuthContextResponse {
   qems_user_id: string;
+  qems_tenant_id?: string;
   external_tenant_id: string;
+  user_name?: string;
+  user_email?: string;
   accessible_projects: string[];
   roles: UserRole[];
-  permissions: (keyof RolePermissions)[];
+  permissions: (keyof RolePermissions | string)[];
 }
 
 export const authApi = {
