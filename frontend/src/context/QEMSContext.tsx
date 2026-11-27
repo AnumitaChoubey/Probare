@@ -241,58 +241,73 @@ export const QEMSProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
   const removeToast = (id: string) => setToasts(prev => prev.filter(t => t.id !== id));
 
+  const extractErrMsg = (err: any) => {
+    const detail = err?.response?.data?.detail;
+    const apiMsg = err?.response?.data?.error?.message;
+    if (typeof detail === 'string') return detail;
+    if (typeof apiMsg === 'string') return apiMsg;
+    if (detail) return JSON.stringify(detail);
+    return err?.message || 'Operation failed';
+  };
+
+  const invalidateWorkflowQueries = () => {
+    queryClient.invalidateQueries({ queryKey: ['events'] });
+    queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    queryClient.invalidateQueries({ queryKey: ['auditTrail'] });
+  };
+
   const createEventMutation = useMutation({
     mutationFn: eventsApi.createEvent,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['events'] }),
-    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: err?.response?.data?.detail || err.message }),
+    onSuccess: invalidateWorkflowQueries,
+    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: extractErrMsg(err) }),
   });
 
   const updateEventMutation = useMutation({
     mutationFn: ({ id, data }: { id: string, data: Partial<QualityEvent> }) => eventsApi.updateEvent(id, data),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['events'] }),
-    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: err?.response?.data?.detail || err.message }),
+    onSuccess: invalidateWorkflowQueries,
+    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: extractErrMsg(err) }),
   });
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status, version }: { id: string, status: QualityStatus, version: number }) => eventsApi.updateStatus(id, status, version),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['events'] }),
-    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: err?.response?.data?.detail || err.message }),
+    onSuccess: invalidateWorkflowQueries,
+    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: extractErrMsg(err) }),
   });
 
   const rebuttalMutation = useMutation({
     mutationFn: ({ id, data }: { id: string, data: any }) => rebuttalsApi.submitRebuttal(id, data),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['events'] }),
-    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: err?.response?.data?.detail || err.message }),
+    onSuccess: invalidateWorkflowQueries,
+    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: extractErrMsg(err) }),
   });
 
   const resolveRebuttalMutation = useMutation({
     mutationFn: ({ id, data }: { id: string, data: any }) => rebuttalsApi.resolveRebuttal(id, data),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['events'] }),
-    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: err?.response?.data?.detail || err.message }),
+    onSuccess: invalidateWorkflowQueries,
+    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: extractErrMsg(err) }),
   });
 
   const rcaMutation = useMutation({
     mutationFn: ({ id, rca }: { id: string, rca: RootCauseAnalysis }) => rcaApi.saveRCA(id, rca),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['events'] }),
-    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: err?.response?.data?.detail || err.message }),
+    onSuccess: invalidateWorkflowQueries,
+    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: extractErrMsg(err) }),
   });
 
   const capaCreateMutation = useMutation({
     mutationFn: ({ id, capa }: { id: string, capa: any }) => capaApi.addCorrectiveAction(id, capa),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['events'] }),
-    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: err?.response?.data?.detail || err.message }),
+    onSuccess: invalidateWorkflowQueries,
+    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: extractErrMsg(err) }),
   });
 
   const capaUpdateMutation = useMutation({
     mutationFn: ({ actionId, status, notes }: { actionId: string, status: string, notes?: string }) => capaApi.updateCorrectiveActionStatus(actionId, status, notes),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['events'] }),
-    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: err?.response?.data?.detail || err.message }),
+    onSuccess: invalidateWorkflowQueries,
+    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: extractErrMsg(err) }),
   });
 
   const effReviewMutation = useMutation({
     mutationFn: ({ id, review }: { id: string, review: any }) => effectivenessApi.submitEffectivenessReview(id, review),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['events'] }),
-    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: err?.response?.data?.detail || err.message }),
+    onSuccess: invalidateWorkflowQueries,
+    onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: extractErrMsg(err) }),
   });
 
   const addQualityEvent = async (data: any) => {

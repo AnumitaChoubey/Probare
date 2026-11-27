@@ -115,12 +115,15 @@ export const CommandCenter: React.FC = () => {
       case 'ALL':
       default:
         // Priority sorted attention list
+        const newlyLogged = events.filter((e) => e.status === 'Logged');
         const combined = [
           ...rebuttalsWaiting,
           ...slaRisks,
           ...escalations,
           ...correctiveActionsDue,
           ...effectivenessReviews,
+          ...reviewsWaiting,
+          ...newlyLogged,
         ];
         // Deduplicate
         const seen = new Set<string>();

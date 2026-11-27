@@ -58,7 +58,10 @@ export const MyWork: React.FC = () => {
     let isOverdue = false;
     let isCompleted = e.status === 'Closed';
 
-    if (e.status === 'Rebuttal Pending' || (e.rebuttal && e.rebuttal.status === 'Pending QA')) {
+    if (e.status === 'Logged') {
+      taskName = 'Review, Acknowledge or Dispute Finding';
+      isNeedsAction = true;
+    } else if (e.status === 'Rebuttal Pending' || (e.rebuttal && e.rebuttal.status === 'Pending QA')) {
       taskName = 'Arbitrate Frontline Dispute';
       isNeedsAction = true;
     } else if (e.status === 'Under Review' || e.status === 'QA Review') {

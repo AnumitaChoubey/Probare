@@ -31,7 +31,7 @@ export const NewErrorModal: React.FC = () => {
   } = useQEMS();
 
   // Derived lists from context
-  const employeesList = projectUsers?.length > 0 ? projectUsers : [{ id: 'none', name: 'No users found', project_role: 'N/A' }];
+  const employeesList = projectUsers?.length > 0 ? projectUsers : [];
   const auditorsList = projectUsers?.filter(u => u.project_role.includes('QA')) || [];
   const teamsList = taxonomy?.teams || [];
   const processKeys = Object.keys(taxonomy?.processes || {});
@@ -43,7 +43,7 @@ export const NewErrorModal: React.FC = () => {
   const initialSop = availableSops.length > 0 ? (availableSops[0] as any).id : 'SOP-GEN-001';
   
   // Form states
-  const [employee, setEmployee] = useState(employeesList[0]?.name || '');
+  const [employee, setEmployee] = useState(employeesList[0]?.name || 'Unassigned');
   const [team, setTeam] = useState(teamsList[0] || 'Default Team');
   const [processArea, setProcessArea] = useState(processKeys[0] || 'General');
   const [sopId, setSopId] = useState(initialSop);
@@ -74,7 +74,7 @@ export const NewErrorModal: React.FC = () => {
 
   // Sync defaults once taxonomy/projectUsers load asynchronously
   useEffect(() => {
-    if ((!employee || employee === 'No users found') && projectUsers?.length > 0) {
+    if ((!employee || employee === 'Unassigned' || employee === 'No users found') && projectUsers?.length > 0) {
       setEmployee(projectUsers[0].name);
     }
     if (!team && teamsList.length > 0) {
@@ -400,10 +400,11 @@ export const NewErrorModal: React.FC = () => {
                 className="w-full px-2.5 py-1.5 bg-qems-bg-surface border border-qems-border rounded text-qems-text-primary "
               >
                 {employeesList.map((emp) => (
-                  <option key={emp.name} value={emp.name}>
+                  <option key={emp.id || emp.name} value={emp.name}>
                     {emp.name} ({emp.project_role})
                   </option>
                 ))}
+                <option value="Unassigned">No One / Unassigned</option>
                 <option value="Other">Other (Specify)</option>
               </select>
               {employee === 'Other' && (
