@@ -95,7 +95,7 @@ class WorkflowService:
                     reason=f"Missing required fields for state Logged: {', '.join(missing_fields)}"
                 )
 
-        if current_state == "Root Cause Analysis" and target_state == "Corrective Action":
+        if current_state == "Root Cause Analysis" and target_state in ("Corrective Action", "CAPA In Progress"):
             from app.models.quality import RootCause
             rca_res = await session.execute(select(RootCause).filter_by(quality_event_id=event.id))
             rca = rca_res.scalars().first()
@@ -105,7 +105,7 @@ class WorkflowService:
                     reason="Root Cause Analysis must be completed before Corrective Action."
                 )
 
-        if target_state == "Effectiveness Review" and current_state == "Corrective Action":
+        if target_state == "Effectiveness Review" and current_state in ("Corrective Action", "CAPA In Progress"):
             from app.models.quality import CorrectiveAction
             capa_res = await session.execute(select(CorrectiveAction).filter_by(quality_event_id=event.id))
             capas = capa_res.scalars().all()
@@ -212,6 +212,14 @@ class WorkflowService:
         session.add(record)
         return record
 
+    @staticmethod
+    def _is_valid_uuid(val: Any) -> bool:
+        try:
+            uuid.UUID(str(val))
+            return True
+        except (ValueError, TypeError):
+            return False
+
     async def submit_rebuttal(self, session: AsyncSession, event: QualityEvent, category: str, explanation: str, evidence_files: list, actor_id: str, idempotency_key: str = None) -> dict:
         payload_hash = ""
         if idempotency_key:
@@ -220,28 +228,56 @@ class WorkflowService:
             cached = await self._check_idempotency(session, scoped_key, payload_hash)
             if cached: return cached.response_body
 
-        if event.status != "Under Review":
+        if event.status not in ("Logged", "Under Review"):
             from fastapi import HTTPException
-            raise HTTPException(status_code=400, detail="Rebuttal can only be submitted when event is Under Review")
+            raise HTTPException(status_code=400, detail="Rebuttal can only be submitted when event is Logged or Under Review")
+
+        if event.status == "Logged":
+            await self.transition_event(session, event, "Under Review", actor_id, event.version, "Auto-moved to Under Review for rebuttal")
 
         from app.models.quality import Rebuttal
-        # Uniqueness constraint naturally enforces 1 rebuttal per event
-        rebuttal = Rebuttal(
-            id=str(uuid.uuid4()),
-            project_id=event.project_id,
-            quality_event_id=event.id,
-            category=category,
-            explanation=explanation,
-            submitted_by_id=actor_id,
-            status="Pending QA"
-        )
-        session.add(rebuttal)
+        existing_res = await session.execute(select(Rebuttal).filter_by(quality_event_id=event.id))
+        rebuttal = existing_res.scalars().first()
+        if rebuttal:
+            rebuttal.category = category
+            rebuttal.explanation = explanation
+            rebuttal.submitted_by_id = actor_id
+            rebuttal.status = "Pending QA"
+        else:
+            rebuttal = Rebuttal(
+                id=str(uuid.uuid4()),
+                tenant_id=event.tenant_id,
+                project_id=event.project_id,
+                quality_event_id=event.id,
+                category=category,
+                explanation=explanation,
+                submitted_by_id=actor_id,
+                status="Pending QA"
+            )
+            session.add(rebuttal)
         
         # Transition event
         await self.transition_event(session, event, "Rebuttal Pending", actor_id, event.version, "Rebuttal submitted")
 
-        await self.audit_service.record_action(session, event.tenant_id, event.project_id, "Rebuttal", rebuttal.id, "CREATE", actor_id, new_value={"category": category})
-        await self.timeline_service.record_event(session, event.id, event.project_id, event.tenant_id, "REBUTTAL_SUBMITTED", "Rebuttal submitted for review", actor_id)
+        await self.audit_service.record_action(
+            session=session,
+            entity_type="Rebuttal",
+            entity_id=rebuttal.id,
+            action="CREATE",
+            actor_id=actor_id,
+            tenant_id=event.tenant_id,
+            project_id=event.project_id,
+            new_value={"category": category}
+        )
+        await self.timeline_service.record_event(
+            session=session,
+            quality_event_id=event.id,
+            event_type="REBUTTAL_SUBMITTED",
+            description="Rebuttal submitted for review",
+            actor_id=actor_id,
+            tenant_id=event.tenant_id,
+            project_id=event.project_id
+        )
 
         result = {"id": rebuttal.id, "status": rebuttal.status, "category": rebuttal.category}
         if idempotency_key:
@@ -257,21 +293,30 @@ class WorkflowService:
             cached = await self._check_idempotency(session, scoped_key, payload_hash)
             if cached: return cached.response_body
             
-        if event.status != "Rebuttal Pending":
+        if event.status not in ("Under Review", "Rebuttal Pending", "QA Review", "Escalated"):
             from fastapi import HTTPException
-            raise HTTPException(status_code=400, detail="Decision can only be made when Rebuttal Pending")
+            raise HTTPException(status_code=400, detail="Decision can only be made when Under Review, Rebuttal Pending, QA Review, or Escalated")
 
         from app.models.quality import Decision, Rebuttal
+        reb_status_map = {
+            "Overturn": "Overturned",
+            "Overturned": "Overturned",
+            "Accept Error": "Upheld",
+            "Upheld": "Upheld",
+            "Partially Accept": "Partially Accepted",
+            "Partially Upheld": "Partially Accepted",
+            "Escalate": "Escalated",
+        }
         reb_res = await session.execute(select(Rebuttal).filter_by(quality_event_id=event.id))
         rebuttal = reb_res.scalars().first()
         if rebuttal:
             rebuttal.qa_decision = decision
             rebuttal.qa_rationale = rationale
             rebuttal.qa_assessed_by_id = actor_id
-            rebuttal.status = decision
+            rebuttal.status = reb_status_map.get(decision, decision)
 
         # Default RequiresCAPA logic
-        default_requires_capa = decision in ["Upheld", "Partially Upheld"]
+        default_requires_capa = decision in ("Accept Error", "Upheld", "Partially Accept", "Partially Upheld")
         final_requires_capa = default_requires_capa
         
         if requires_capa_override is not None:
@@ -282,6 +327,7 @@ class WorkflowService:
 
         decision_rec = Decision(
             id=str(uuid.uuid4()),
+            tenant_id=event.tenant_id,
             project_id=event.project_id,
             quality_event_id=event.id,
             decision_type="Rebuttal Decision",
@@ -293,16 +339,36 @@ class WorkflowService:
         )
         session.add(decision_rec)
 
-        target_state = "Closed" # Default if withdrawn or overturned and no CAPA needed
-        if final_requires_capa:
-            target_state = "Root Cause Analysis"
+        if decision == "Escalate":
+            target_state = "Escalated"
+        elif final_requires_capa:
+            target_state = "Corrective Action"
+        else:
+            target_state = "Closed"
 
         await self.transition_event(session, event, target_state, actor_id, expected_version, rationale)
 
-        await self.audit_service.record_action(session, event.tenant_id, event.project_id, "Decision", decision_rec.id, "CREATE", actor_id, new_value={"outcome": decision, "requires_capa": final_requires_capa})
-        await self.timeline_service.record_event(session, event.id, event.project_id, event.tenant_id, "DECISION_MADE", f"QA Decision: {decision}", actor_id)
+        await self.audit_service.record_action(
+            session=session,
+            entity_type="Decision",
+            entity_id=decision_rec.id,
+            action="CREATE",
+            actor_id=actor_id,
+            tenant_id=event.tenant_id,
+            project_id=event.project_id,
+            new_value={"outcome": decision, "requires_capa": final_requires_capa}
+        )
+        await self.timeline_service.record_event(
+            session=session,
+            quality_event_id=event.id,
+            event_type="DECISION_MADE",
+            description=f"QA Decision: {decision}",
+            actor_id=actor_id,
+            tenant_id=event.tenant_id,
+            project_id=event.project_id
+        )
 
-        result = {"id": decision_rec.id, "outcome": decision}
+        result = {"id": decision_rec.id, "outcome": decision, "new_status": target_state}
         if idempotency_key:
             await self._save_idempotency(session, scoped_key, payload_hash, 201, result)
         return result
@@ -314,24 +380,64 @@ class WorkflowService:
             scoped_key = f"{event.tenant_id}:{event.project_id}:rca:{idempotency_key}"
             cached = await self._check_idempotency(session, scoped_key, payload_hash)
             if cached: return cached.response_body
-            
-        from app.models.quality import RootCause
-        rca = RootCause(
-            id=str(uuid.uuid4()),
-            project_id=event.project_id,
-            quality_event_id=event.id,
-            problem_statement=rca_data.get("problem_statement"),
-            five_whys=rca_data.get("five_whys"),
-            fishbone=rca_data.get("fishbone"),
-            primary_category=rca_data.get("primary_category"),
-            contributing_factors=rca_data.get("contributing_factors"),
-            confidence=rca_data.get("confidence"),
-            completed_by_id=actor_id
-        )
-        session.add(rca)
 
-        await self.audit_service.record_action(session, event.tenant_id, event.project_id, "RootCause", rca.id, "CREATE", actor_id, new_value={"primary_category": rca.primary_category})
-        await self.timeline_service.record_event(session, event.id, event.project_id, event.tenant_id, "RCA_SUBMITTED", "Root Cause Analysis submitted", actor_id)
+        problem_statement = rca_data.get("problem_statement") or rca_data.get("problemStatement")
+        five_whys = rca_data.get("five_whys") if rca_data.get("five_whys") is not None else rca_data.get("fiveWhys")
+        fishbone = rca_data.get("fishbone")
+        if not fishbone and rca_data.get("fishboneCategory"):
+            fishbone = {"selectedCategory": rca_data.get("fishboneCategory")}
+        primary_category = rca_data.get("primary_category") or rca_data.get("primaryCategory") or "Process Gap"
+        contributing_factors = rca_data.get("contributing_factors") if rca_data.get("contributing_factors") is not None else rca_data.get("contributingFactors")
+        confidence = rca_data.get("confidence") or rca_data.get("recurrenceRisk") or rca_data.get("recurrence_risk")
+
+        from app.models.quality import RootCause
+        existing_res = await session.execute(select(RootCause).filter_by(quality_event_id=event.id))
+        rca = existing_res.scalars().first()
+        if rca:
+            rca.problem_statement = problem_statement
+            rca.five_whys = five_whys
+            rca.fishbone = fishbone
+            rca.primary_category = primary_category
+            rca.contributing_factors = contributing_factors
+            rca.confidence = confidence
+            rca.completed_by_id = actor_id
+            action_name = "UPDATE"
+        else:
+            rca = RootCause(
+                id=str(uuid.uuid4()),
+                tenant_id=event.tenant_id,
+                project_id=event.project_id,
+                quality_event_id=event.id,
+                problem_statement=problem_statement,
+                five_whys=five_whys,
+                fishbone=fishbone,
+                primary_category=primary_category,
+                contributing_factors=contributing_factors,
+                confidence=confidence,
+                completed_by_id=actor_id
+            )
+            session.add(rca)
+            action_name = "CREATE"
+
+        await self.audit_service.record_action(
+            session=session,
+            entity_type="RootCause",
+            entity_id=rca.id,
+            action=action_name,
+            actor_id=actor_id,
+            tenant_id=event.tenant_id,
+            project_id=event.project_id,
+            new_value={"primary_category": rca.primary_category}
+        )
+        await self.timeline_service.record_event(
+            session=session,
+            quality_event_id=event.id,
+            event_type="RCA_SUBMITTED",
+            description="Root Cause Analysis submitted",
+            actor_id=actor_id,
+            tenant_id=event.tenant_id,
+            project_id=event.project_id
+        )
 
         result = {"id": rca.id, "primary_category": rca.primary_category}
         if idempotency_key:
@@ -345,23 +451,59 @@ class WorkflowService:
             scoped_key = f"{event.tenant_id}:{event.project_id}:capa:{idempotency_key}"
             cached = await self._check_idempotency(session, scoped_key, payload_hash)
             if cached: return cached.response_body
-            
+
+        owner_raw = capa_data.get("owner") or capa_data.get("owner_id")
+        owner_id = owner_raw if self._is_valid_uuid(owner_raw) else None
+        if not owner_id and owner_raw:
+            from app.models.core import User
+            user_res = await session.execute(
+                select(User).filter(User.tenant_id == event.tenant_id, User.name == str(owner_raw))
+            )
+            matched_user = user_res.scalars().first()
+            owner_id = matched_user.id if matched_user else actor_id
+        if not owner_id:
+            owner_id = actor_id
+
+        due_raw = capa_data.get("dueDate") or capa_data.get("due_date")
+        try:
+            due_date = datetime.fromisoformat(due_raw.replace('Z', '+00:00')) if due_raw else datetime.now(timezone.utc)
+        except Exception:
+            due_date = datetime.now(timezone.utc)
+
         from app.models.quality import CorrectiveAction
         capa = CorrectiveAction(
             id=str(uuid.uuid4()),
+            tenant_id=event.tenant_id,
             project_id=event.project_id,
             quality_event_id=event.id,
             title=capa_data.get("title"),
-            description=capa_data.get("description"),
-            owner_id=capa_data.get("owner"),
-            priority=capa_data.get("priority"),
-            due_date=datetime.fromisoformat(capa_data.get("dueDate").replace('Z', '+00:00')) if capa_data.get("dueDate") else datetime.now(timezone.utc),
+            description=capa_data.get("description") or "",
+            owner_id=owner_id,
+            priority=capa_data.get("priority") or event.severity,
+            due_date=due_date,
             status="Not Started"
         )
         session.add(capa)
 
-        await self.audit_service.record_action(session, event.tenant_id, event.project_id, "CorrectiveAction", capa.id, "CREATE", actor_id, new_value={"title": capa.title})
-        await self.timeline_service.record_event(session, event.id, event.project_id, event.tenant_id, "CAPA_CREATED", f"CAPA created: {capa.title}", actor_id)
+        await self.audit_service.record_action(
+            session=session,
+            entity_type="CorrectiveAction",
+            entity_id=capa.id,
+            action="CREATE",
+            actor_id=actor_id,
+            tenant_id=event.tenant_id,
+            project_id=event.project_id,
+            new_value={"title": capa.title}
+        )
+        await self.timeline_service.record_event(
+            session=session,
+            quality_event_id=event.id,
+            event_type="CAPA_CREATED",
+            description=f"CAPA created: {capa.title}",
+            actor_id=actor_id,
+            tenant_id=event.tenant_id,
+            project_id=event.project_id
+        )
 
         result = {"id": capa.id, "title": capa.title, "status": capa.status}
         if idempotency_key:
@@ -382,8 +524,26 @@ class WorkflowService:
         if capa.status == "Completed" and old_status != "Completed":
             capa.completed_at = datetime.now(timezone.utc)
 
-        await self.audit_service.record_action(session, tenant_id, capa.project_id, "CorrectiveAction", capa.id, "UPDATE", actor_id, new_value={"status": capa.status})
-        await self.timeline_service.record_event(session, capa.quality_event_id, capa.project_id, tenant_id, "CAPA_UPDATED", f"CAPA updated to {capa.status}", actor_id)
+        await self.audit_service.record_action(
+            session=session,
+            entity_type="CorrectiveAction",
+            entity_id=capa.id,
+            action="UPDATE",
+            actor_id=actor_id,
+            tenant_id=tenant_id,
+            project_id=capa.project_id,
+            old_value={"status": old_status},
+            new_value={"status": capa.status}
+        )
+        await self.timeline_service.record_event(
+            session=session,
+            quality_event_id=capa.quality_event_id,
+            event_type="CAPA_UPDATED",
+            description=f"CAPA updated to {capa.status}",
+            actor_id=actor_id,
+            tenant_id=tenant_id,
+            project_id=capa.project_id
+        )
 
         result = {"id": capa.id, "status": capa.status}
         if idempotency_key:
@@ -398,32 +558,73 @@ class WorkflowService:
             cached = await self._check_idempotency(session, scoped_key, payload_hash)
             if cached: return cached.response_body
 
-        from app.models.quality import EffectivenessReview
-        review = EffectivenessReview(
-            id=str(uuid.uuid4()),
-            project_id=event.project_id,
-            quality_event_id=event.id,
-            reviewed_by_id=actor_id,
-            error_rate_before=eff_data.get("errorRateBefore"),
-            error_rate_after=eff_data.get("errorRateAfter"),
-            recurrence_rate=eff_data.get("recurrenceRate"),
-            comparison_period=eff_data.get("comparisonPeriod"),
-            decision=eff_data.get("decision"),
-            rationale=eff_data.get("rationale")
-        )
-        session.add(review)
+        error_rate_before = eff_data.get("errorRateBefore") if eff_data.get("errorRateBefore") is not None else eff_data.get("error_rate_before", 0.0)
+        error_rate_after = eff_data.get("errorRateAfter") if eff_data.get("errorRateAfter") is not None else eff_data.get("error_rate_after", 0.0)
+        recurrence_rate = eff_data.get("recurrenceRate") if eff_data.get("recurrenceRate") is not None else eff_data.get("recurrence_rate", 0.0)
+        comparison_period = eff_data.get("comparisonPeriod") or eff_data.get("comparison_period") or "30-Day Post-CAPA Window"
+        decision = eff_data.get("decision") or "Effective"
+        if decision == "Ineffective":
+            decision = "Not Effective"
+        rationale = eff_data.get("rationale") or ""
 
-        # Transition event state appropriately
-        decision = eff_data.get("decision")
+        from app.models.quality import EffectivenessReview
+        existing_res = await session.execute(select(EffectivenessReview).filter_by(quality_event_id=event.id))
+        review = existing_res.scalars().first()
+        if review:
+            review.reviewed_by_id = actor_id
+            review.error_rate_before = error_rate_before
+            review.error_rate_after = error_rate_after
+            review.recurrence_rate = recurrence_rate
+            review.comparison_period = comparison_period
+            review.decision = decision
+            review.rationale = rationale
+        else:
+            review = EffectivenessReview(
+                id=str(uuid.uuid4()),
+                tenant_id=event.tenant_id,
+                project_id=event.project_id,
+                quality_event_id=event.id,
+                reviewed_by_id=actor_id,
+                error_rate_before=error_rate_before,
+                error_rate_after=error_rate_after,
+                recurrence_rate=recurrence_rate,
+                comparison_period=comparison_period,
+                decision=decision,
+                rationale=rationale
+            )
+            session.add(review)
+
+        # If submitting from Corrective Action / CAPA In Progress, first advance to Effectiveness Review if valid
+        if event.status in ("Corrective Action", "CAPA In Progress"):
+            await self.transition_event(session, event, "Effectiveness Review", actor_id, event.version, "Moved to Effectiveness Review")
+
         target_state = "Closed"
-        if decision == "Not Effective": target_state = "Root Cause Analysis"
+        if decision == "Not Effective":
+            target_state = "Corrective Action"
 
         await self.transition_event(session, event, target_state, actor_id, event.version, f"Effectiveness: {decision}")
 
-        await self.audit_service.record_action(session, event.tenant_id, event.project_id, "EffectivenessReview", review.id, "CREATE", actor_id, new_value={"decision": review.decision})
-        await self.timeline_service.record_event(session, event.id, event.project_id, event.tenant_id, "EFFECTIVENESS_REVIEW_SUBMITTED", f"Effectiveness Review submitted: {decision}", actor_id)
+        await self.audit_service.record_action(
+            session=session,
+            entity_type="EffectivenessReview",
+            entity_id=review.id,
+            action="CREATE",
+            actor_id=actor_id,
+            tenant_id=event.tenant_id,
+            project_id=event.project_id,
+            new_value={"decision": review.decision}
+        )
+        await self.timeline_service.record_event(
+            session=session,
+            quality_event_id=event.id,
+            event_type="EFFECTIVENESS_REVIEW_SUBMITTED",
+            description=f"Effectiveness Review submitted: {decision}",
+            actor_id=actor_id,
+            tenant_id=event.tenant_id,
+            project_id=event.project_id
+        )
 
-        result = {"id": review.id, "decision": review.decision}
+        result = {"id": review.id, "decision": review.decision, "new_status": target_state}
         if idempotency_key:
             await self._save_idempotency(session, scoped_key, payload_hash, 201, result)
         return result
@@ -447,6 +648,7 @@ class WorkflowService:
         from app.models.quality import ReopenEvent
         reopen_rec = ReopenEvent(
             id=str(uuid.uuid4()),
+            tenant_id=event.tenant_id,
             project_id=event.project_id,
             quality_event_id=event.id,
             reopened_by_id=actor_id,
@@ -458,8 +660,25 @@ class WorkflowService:
         # Reopening always returns the event to "Under Review" to start a new decision cycle
         await self.transition_event(session, event, "Under Review", actor_id, expected_version, f"Reopened: {reason}")
         
-        await self.audit_service.record_action(session, event.tenant_id, event.project_id, "ReopenEvent", reopen_rec.id, "CREATE", actor_id, new_value={"reason": reason, "previous_status": reopen_rec.previous_status})
-        await self.timeline_service.record_event(session, event.id, event.project_id, event.tenant_id, "EVENT_REOPENED", f"Event reopened: {reason}", actor_id)
+        await self.audit_service.record_action(
+            session=session,
+            entity_type="ReopenEvent",
+            entity_id=reopen_rec.id,
+            action="CREATE",
+            actor_id=actor_id,
+            tenant_id=event.tenant_id,
+            project_id=event.project_id,
+            new_value={"reason": reason, "previous_status": reopen_rec.previous_status}
+        )
+        await self.timeline_service.record_event(
+            session=session,
+            quality_event_id=event.id,
+            event_type="EVENT_REOPENED",
+            description=f"Event reopened: {reason}",
+            actor_id=actor_id,
+            tenant_id=event.tenant_id,
+            project_id=event.project_id
+        )
 
         result = {"id": reopen_rec.id, "reason": reason, "new_status": "Under Review"}
         if idempotency_key:

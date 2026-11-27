@@ -6,7 +6,9 @@ from app.schemas.quality_event import QualityEventResponse
 class RebuttalCreate(BaseModel):
     category: str
     explanation: str
-    evidence_files: Optional[List[str]] = Field(default_factory=list)
+    evidence_files: Optional[List[str]] = Field(default_factory=list, alias="evidenceFiles")
+
+    model_config = ConfigDict(populate_by_name=True)
 
 class DecisionCreate(BaseModel):
     decision: str

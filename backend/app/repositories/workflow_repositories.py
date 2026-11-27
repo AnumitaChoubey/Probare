@@ -2,11 +2,11 @@ import uuid
 from typing import Optional, List, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from app.repositories.base import CRUDBase
+from app.repositories.base import BaseRepository
 from app.models.quality import Rebuttal, Decision, RootCause, CorrectiveAction, EffectivenessReview
 from app.models.integration import IdempotencyRecord
 
-class RebuttalRepository(CRUDBase[Rebuttal, Any, Any]):
+class RebuttalRepository(BaseRepository[Rebuttal, Any, Any]):
     def __init__(self):
         super().__init__(Rebuttal)
         
@@ -16,7 +16,7 @@ class RebuttalRepository(CRUDBase[Rebuttal, Any, Any]):
         )
         return result.scalars().first()
 
-class DecisionRepository(CRUDBase[Decision, Any, Any]):
+class DecisionRepository(BaseRepository[Decision, Any, Any]):
     def __init__(self):
         super().__init__(Decision)
         
@@ -26,7 +26,7 @@ class DecisionRepository(CRUDBase[Decision, Any, Any]):
         )
         return result.scalars().first()
 
-class RootCauseRepository(CRUDBase[RootCause, Any, Any]):
+class RootCauseRepository(BaseRepository[RootCause, Any, Any]):
     def __init__(self):
         super().__init__(RootCause)
         
@@ -36,7 +36,7 @@ class RootCauseRepository(CRUDBase[RootCause, Any, Any]):
         )
         return result.scalars().first()
 
-class CorrectiveActionRepository(CRUDBase[CorrectiveAction, Any, Any]):
+class CorrectiveActionRepository(BaseRepository[CorrectiveAction, Any, Any]):
     def __init__(self):
         super().__init__(CorrectiveAction)
         
@@ -46,7 +46,7 @@ class CorrectiveActionRepository(CRUDBase[CorrectiveAction, Any, Any]):
         )
         return list(result.scalars().all())
 
-class EffectivenessReviewRepository(CRUDBase[EffectivenessReview, Any, Any]):
+class EffectivenessReviewRepository(BaseRepository[EffectivenessReview, Any, Any]):
     def __init__(self):
         super().__init__(EffectivenessReview)
         
@@ -56,7 +56,7 @@ class EffectivenessReviewRepository(CRUDBase[EffectivenessReview, Any, Any]):
         )
         return result.scalars().first()
 
-class IdempotencyRepository(CRUDBase[IdempotencyRecord, Any, Any]):
+class IdempotencyRepository(BaseRepository[IdempotencyRecord, Any, Any]):
     def __init__(self):
         super().__init__(IdempotencyRecord)
         

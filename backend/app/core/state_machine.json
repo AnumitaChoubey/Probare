@@ -2,14 +2,16 @@
   "transitions": {
     "Draft": ["Logged"],
     "Logged": ["Under Review"],
-    "Under Review": ["Rebuttal Pending", "Decision Recorded", "Escalated"],
-    "Rebuttal Pending": ["QA Review"],
-    "QA Review": ["Decision Recorded"],
-    "Decision Recorded": ["CAPA In Progress", "Closed"],
-    "CAPA In Progress": ["Effectiveness Review"],
-    "Effectiveness Review": ["Closed", "CAPA In Progress"],
+    "Under Review": ["Rebuttal Pending", "QA Review", "Decision Recorded", "Escalated", "Corrective Action", "CAPA In Progress", "Closed"],
+    "Rebuttal Pending": ["QA Review", "Decision Recorded", "Escalated", "Root Cause Analysis", "Corrective Action", "CAPA In Progress", "Closed"],
+    "QA Review": ["Decision Recorded", "Escalated", "Root Cause Analysis", "Corrective Action", "CAPA In Progress", "Closed"],
+    "Decision Recorded": ["Root Cause Analysis", "CAPA In Progress", "Corrective Action", "Closed"],
+    "Root Cause Analysis": ["CAPA In Progress", "Corrective Action", "Effectiveness Review", "Closed"],
+    "Corrective Action": ["Effectiveness Review", "Closed"],
+    "CAPA In Progress": ["Effectiveness Review", "Closed"],
+    "Effectiveness Review": ["Closed", "CAPA In Progress", "Corrective Action", "Root Cause Analysis"],
     "Closed": ["Under Review"],
-    "Escalated": ["Under Review", "Decision Recorded", "Closed"]
+    "Escalated": ["Under Review", "QA Review", "Decision Recorded", "Corrective Action", "CAPA In Progress", "Closed"]
   },
   "roles": {
     "Decision Recorded": ["Admin", "QA Manager", "QA Lead"],
