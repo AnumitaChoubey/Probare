@@ -36,6 +36,10 @@ class QualityEventRepository(BaseRepository[QualityEvent, Any, Any]):
         )
         return query
 
+    async def get_with_relations(self, db: AsyncSession, id: str, tenant_id: str = None, project_id: str = None) -> Optional[QualityEvent]:
+        """Fetch a QualityEvent scoped by tenant and project."""
+        return await self.get(db, id=id, tenant_id=tenant_id, project_id=project_id)
+
     async def get_with_scopes(self, db: AsyncSession, id: str, user_id: str, tenant_id: str = None, project_id: str = None) -> Optional[QualityEvent]:
         stmt = select(QualityEvent).filter(QualityEvent.id == id)
         stmt = self._apply_scoping(stmt, tenant_id, project_id)

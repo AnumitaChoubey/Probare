@@ -23,8 +23,14 @@ class QualityEventService:
         project_id: str = None,
         auth_context: AuthContext = None
     ) -> Optional[QualityEvent]:
-        # Enforce Data Scope at the SQL level
-        if auth_context:
+        # Enforce Data Scope at the SQL level unless the caller has broad project-wide permissions
+        has_broad_access = bool(
+            auth_context and any(
+                p in auth_context.permissions
+                for p in ("VIEW_ALL_QUALITY_EVENTS", "REVIEW_QUALITY_EVENT", "MANAGE_PROJECT")
+            )
+        )
+        if auth_context and not has_broad_access:
             event = await self.repository.get_with_scopes(session, id=event_id, user_id=auth_context.qems_user_id, tenant_id=tenant_id, project_id=project_id)
         else:
             event = await self.repository.get_with_relations(session, id=event_id, tenant_id=tenant_id, project_id=project_id)
@@ -52,8 +58,14 @@ class QualityEventService:
         
         user_id = filters.pop("user_id", None) if filters else None
         
-        # Mandatory Data Scope Rule Enforcement
-        if auth_context:
+        # Mandatory Data Scope Rule Enforcement for scoped roles (e.g., Frontline Employee)
+        has_broad_access = bool(
+            auth_context and any(
+                p in auth_context.permissions
+                for p in ("VIEW_ALL_QUALITY_EVENTS", "REVIEW_QUALITY_EVENT", "MANAGE_PROJECT")
+            )
+        )
+        if auth_context and not has_broad_access:
             stmt = await self.repository._apply_data_scope(session, stmt, auth_context.qems_user_id)
         
         if filters:
