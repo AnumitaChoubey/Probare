@@ -156,13 +156,21 @@ class DevelopmentProvider(AuthenticationProvider):
             
         return await AuthService.get_auth_context(session, user, user.tenant_id)
 
-# Factory pattern to choose provider
+_cached_auth_provider: AuthenticationProvider | None = None
+_cached_provider_name: str | None = None
+
+# Factory pattern to choose provider (cached so PyJWKClient retains its JWKS key cache across requests)
 def get_auth_provider() -> AuthenticationProvider:
-    if settings.AUTH_PROVIDER == "clerk":
-        return ClerkAuthProvider()
-    elif settings.AUTH_PROVIDER == "development":
-        return DevelopmentProvider()
-    return EntraOIDCProvider()
+    global _cached_auth_provider, _cached_provider_name
+    if _cached_auth_provider is None or _cached_provider_name != settings.AUTH_PROVIDER:
+        if settings.AUTH_PROVIDER == "clerk":
+            _cached_auth_provider = ClerkAuthProvider()
+        elif settings.AUTH_PROVIDER == "development":
+            _cached_auth_provider = DevelopmentProvider()
+        else:
+            _cached_auth_provider = EntraOIDCProvider()
+        _cached_provider_name = settings.AUTH_PROVIDER
+    return _cached_auth_provider
 
 async def get_current_user(
     request: Request,
