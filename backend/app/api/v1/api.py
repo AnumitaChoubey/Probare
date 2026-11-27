@@ -57,3 +57,6 @@ api_router.include_router(reports.router)
 
 from app.api.v1.routers import audit
 api_router.include_router(audit.router)
+
+from app.api.v1.routers import calibrations
+api_router.include_router(calibrations.router)

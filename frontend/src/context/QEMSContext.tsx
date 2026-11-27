@@ -147,7 +147,11 @@ export const QEMSProvider: React.FC<{ children: React.ReactNode }> = ({ children
     enabled: !!activeProjectId,
     refetchInterval: 60000 
   });
-  const { data: calibrations = [] } = useQuery({ queryKey: ['calibrations'], queryFn: calibrationsApi.getCalibrations });
+  const { data: calibrations = [] } = useQuery({
+    queryKey: ['calibrations', activeProjectId],
+    queryFn: calibrationsApi.getCalibrations,
+    enabled: !!activeProjectId,
+  });
   const { data: notifications = [] } = useQuery({ queryKey: ['notifications'], queryFn: notificationsApi.getNotifications, refetchInterval: 30000 });
   
   const { data: taxonomy } = useQuery({

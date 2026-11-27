@@ -13,20 +13,47 @@ import {
 } from 'lucide-react';
 import { useQEMS } from '../../context/QEMSContext';
 import { CalibrationSession } from '../../types';
+import { calibrationsApi } from '../../services/api';
+import { useQueryClient } from '@tanstack/react-query';
 
 export const CalibrationCenter: React.FC = () => {
-  const { calibrations, addToast } = useQEMS();
-  const [selectedSessionId, setSelectedSessionId] = useState<string>(calibrations[0]?.id || 'CAL-2026-088');
+  const { calibrations, events, taxonomy, addToast } = useQEMS();
+  const queryClient = useQueryClient();
+  const [selectedSessionId, setSelectedSessionId] = useState<string>(calibrations[0]?.id || '');
+
+  React.useEffect(() => {
+    if ((!selectedSessionId || !calibrations.some((c) => c.id === selectedSessionId)) && calibrations.length > 0) {
+      setSelectedSessionId(calibrations[0].id);
+    }
+  }, [calibrations, selectedSessionId]);
 
   const selectedSession =
     calibrations.find((c) => c.id === selectedSessionId) || calibrations[0];
 
-  const handleCreateSession = () => {
-    addToast({
-      type: 'info',
-      title: 'Calibration Session Scheduled',
-      message: 'Invites dispatched to 4 QA auditors for blind scoring.',
-    });
+  const handleCreateSession = async () => {
+    const firstProcess = Object.keys(taxonomy?.processes || {})[0] || 'Payment Verification';
+    const sampleEventId = events[0]?.id;
+    try {
+      const created = await calibrationsApi.createSession({
+        title: `${firstProcess} Blind Calibration`,
+        processArea: firstProcess,
+        sampleCaseId: sampleEventId,
+        scheduledDate: new Date().toISOString().slice(0, 10),
+      });
+      await queryClient.invalidateQueries({ queryKey: ['calibrations'] });
+      setSelectedSessionId(created.id);
+      addToast({
+        type: 'success',
+        title: 'Calibration Session Scheduled',
+        description: 'Session created and QA evaluators enrolled.',
+      });
+    } catch (err: any) {
+      addToast({
+        type: 'error',
+        title: 'Failed to Schedule Session',
+        description: err?.response?.data?.detail || err.message,
+      });
+    }
   };
 
   const getParticipants = (session: any) => {
