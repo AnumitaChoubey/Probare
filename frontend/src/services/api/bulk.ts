@@ -5,10 +5,10 @@ export const bulkApi = {
   submitStatusUpdateJob: async (eventIds: string[], newStatus: QualityStatus) => {
     const payload = {
       operation_type: "status_update",
-      filter_criteria: { id: eventIds }, // We assume backend can handle IDs in filter_criteria
+      filter_criteria: { id: eventIds },
       operation_payload: { target_status: newStatus }
     };
-    const response = await apiClient.post(`/projects/${getActiveProjectId()}/bulk/jobs`, payload);
+    const response = await apiClient.post(`/projects/${getActiveProjectId()}/bulk/`, payload);
     return response.data;
   },
 
@@ -18,7 +18,7 @@ export const bulkApi = {
       filter_criteria: { id: eventIds },
       operation_payload: { assignee_id: assigneeId }
     };
-    const response = await apiClient.post(`/projects/${getActiveProjectId()}/bulk/jobs`, payload);
+    const response = await apiClient.post(`/projects/${getActiveProjectId()}/bulk/`, payload);
     return response.data;
   }
 };

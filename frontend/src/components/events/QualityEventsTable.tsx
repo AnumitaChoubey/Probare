@@ -33,7 +33,8 @@ export const QualityEventsTable: React.FC = () => {
   } = useQEMS();
   
   const teamsList = taxonomy?.teams || [];
-  const auditorsList = projectUsers?.filter(u => u.project_role.includes('QA')) || [];
+  const qaAuditors = projectUsers?.filter(u => u.project_role.includes('QA')) || [];
+  const auditorsList = qaAuditors.length > 0 ? qaAuditors : (projectUsers || []);
 
   // Filters State
   const [selectedSeverity, setSelectedSeverity] = useState<string>('ALL');
@@ -48,7 +49,13 @@ export const QualityEventsTable: React.FC = () => {
   // Multi-select State
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isBulkAssignOpen, setIsBulkAssignOpen] = useState(false);
-  const [bulkOwner, setBulkOwner] = useState(auditorsList[0]?.name || '');
+  const [bulkOwner, setBulkOwner] = useState(auditorsList[0]?.id || '');
+
+  React.useEffect(() => {
+    if (!bulkOwner && auditorsList.length > 0) {
+      setBulkOwner(auditorsList[0].id);
+    }
+  }, [auditorsList, bulkOwner]);
 
   // Column Visibility
   const [visibleColumns, setVisibleColumns] = useState<Record<string, boolean>>({
@@ -270,10 +277,10 @@ export const QualityEventsTable: React.FC = () => {
                   <span>Assign</span>
                 </button>
                 <button
-                  onClick={() => bulkUpdateStatus(selectedIds, 'QA Review')}
+                  onClick={() => bulkUpdateStatus(selectedIds, 'Under Review')}
                   className="px-2 py-1 bg-qems-bg-white border border-indigo-300 text-qems-brand-dark rounded text-[11px] font-medium hover:bg-qems-brand-light :bg-slate-700"
                 >
-                  Move to QA
+                  Move to Review
                 </button>
               </div>
             )}
@@ -726,8 +733,8 @@ export const QualityEventsTable: React.FC = () => {
                 className="w-full px-2.5 py-1.5 bg-qems-bg-surface border border-qems-border rounded text-xs text-qems-text-primary focus:outline-none"
               >
                 {auditorsList.map((auditor) => (
-                  <option key={auditor.id} value={auditor.name}>
-                    {auditor.name}
+                  <option key={auditor.id} value={auditor.id}>
+                    {auditor.name} ({auditor.project_role})
                   </option>
                 ))}
               </select>

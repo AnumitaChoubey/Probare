@@ -26,8 +26,11 @@ class BulkService:
         if project_id:
             stmt = stmt.filter_by(project_id=project_id)
             
-        # Very simple filtering for demonstration. Real implementation would parse filter_criteria thoroughly.
-        if "status" in filter_criteria:
+        if "id" in filter_criteria and filter_criteria["id"]:
+            stmt = stmt.filter(QualityEvent.id.in_(filter_criteria["id"]))
+        if "ids" in filter_criteria and filter_criteria["ids"]:
+            stmt = stmt.filter(QualityEvent.id.in_(filter_criteria["ids"]))
+        if "status" in filter_criteria and filter_criteria["status"]:
             stmt = stmt.filter(QualityEvent.status.in_(filter_criteria["status"]))
             
         events = (await self.db.execute(stmt)).scalars().all()
@@ -100,7 +103,7 @@ class BulkService:
                     await self.workflow_service.transition_event(
                         session=self.db,
                         event=event,
-                        target_status=target_status,
+                        target_state=target_status,
                         actor_id=job.submitted_by,
                         expected_version=event.version,
                         reason=f"Bulk Operation {job.id}"
@@ -108,7 +111,18 @@ class BulkService:
                     new_val = {"status": event.status}
                     
                 elif job.operation_type == "assign":
-                    assignee_id = job.operation_payload.get("assignee_id")
+                    assignee_raw = job.operation_payload.get("assignee_id")
+                    assignee_id = assignee_raw
+                    try:
+                        uuid.UUID(str(assignee_raw))
+                    except (ValueError, TypeError):
+                        from app.models.core import User
+                        matched = (await self.db.execute(
+                            select(User).filter(User.tenant_id == job.tenant_id, User.name == str(assignee_raw))
+                        )).scalars().first()
+                        if not matched:
+                            raise ValueError(f"Assignee '{assignee_raw}' not found")
+                        assignee_id = matched.id
                     old_val = {"assignee_id": event.owner_id}
                     event.owner_id = assignee_id
                     new_val = {"assignee_id": assignee_id}
