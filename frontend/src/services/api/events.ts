@@ -1,4 +1,4 @@
-import { apiClient, getActiveProjectId } from './client';
+import { apiClient, ensureActiveProjectId } from './client';
 import { QualityEvent, QualityStatus } from '../../types';
 
 // Maps backend snake_case response → frontend camelCase QualityEvent type
@@ -52,7 +52,8 @@ function mapEventFromApi(e: any): QualityEvent {
 
 export const eventsApi = {
   getEvents: async (params?: Record<string, any>): Promise<QualityEvent[]> => {
-    const response = await apiClient.get(`/projects/${getActiveProjectId()}/quality-events`, {
+    const projectId = await ensureActiveProjectId();
+    const response = await apiClient.get(`/projects/${projectId}/quality-events`, {
       params: { limit: 100, ...params }
     });
     const items = response.data.items || response.data;
@@ -60,11 +61,13 @@ export const eventsApi = {
   },
   
   getEvent: async (id: string): Promise<QualityEvent> => {
-    const response = await apiClient.get(`/projects/${getActiveProjectId()}/quality-events/${id}`);
+    const projectId = await ensureActiveProjectId();
+    const response = await apiClient.get(`/projects/${projectId}/quality-events/${id}`);
     return mapEventFromApi(response.data);
   },
   
   createEvent: async (data: any): Promise<QualityEvent> => {
+    const projectId = await ensureActiveProjectId();
     const payload = {
       title: data.title,
       description: data.description,
@@ -84,11 +87,12 @@ export const eventsApi = {
       owner_id: data.ownerId || data.owner_id
     };
 
-    const response = await apiClient.post(`/projects/${getActiveProjectId()}/quality-events`, payload);
+    const response = await apiClient.post(`/projects/${projectId}/quality-events`, payload);
     return mapEventFromApi(response.data);
   },
   
   updateEvent: async (id: string, data: Partial<QualityEvent>): Promise<QualityEvent> => {
+    const projectId = await ensureActiveProjectId();
     const payload: Record<string, any> = {};
     if (data.version !== undefined) payload.expected_version = data.version;
     if (data.title !== undefined) payload.title = data.title;
@@ -106,12 +110,13 @@ export const eventsApi = {
     if (data.team !== undefined) payload.team_id = data.team;
     if (data.employeeId !== undefined) payload.employee_id = data.employeeId;
 
-    const response = await apiClient.patch(`/projects/${getActiveProjectId()}/quality-events/${id}`, payload);
+    const response = await apiClient.patch(`/projects/${projectId}/quality-events/${id}`, payload);
     return mapEventFromApi(response.data);
   },
   
   updateStatus: async (id: string, status: QualityStatus, expected_version: number = 1): Promise<QualityEvent> => {
-    const response = await apiClient.post(`/projects/${getActiveProjectId()}/quality-events/${id}/transitions`, {
+    const projectId = await ensureActiveProjectId();
+    const response = await apiClient.post(`/projects/${projectId}/quality-events/${id}/transitions`, {
       target_state: status,
       expected_version: expected_version,
       reason: 'Status transition from UI'

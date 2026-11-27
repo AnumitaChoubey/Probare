@@ -15,6 +15,29 @@ export const getActiveProjectId = () => {
   return activeProjectId;
 };
 
+let pendingProjectPromise: Promise<string> | null = null;
+
+export const ensureActiveProjectId = async (): Promise<string> => {
+  if (activeProjectId) return activeProjectId;
+  if (!pendingProjectPromise) {
+    pendingProjectPromise = apiClient
+      .get('/auth/me')
+      .then((res) => {
+        const pid = res.data?.accessible_projects?.[0] || '';
+        if (pid) activeProjectId = pid;
+        return pid;
+      })
+      .finally(() => {
+        pendingProjectPromise = null;
+      });
+  }
+  const pid = await pendingProjectPromise;
+  if (!pid) {
+    throw new Error('No accessible project found for your account. Please reload or wait for sign-in.');
+  }
+  return pid;
+};
+
 export const apiClient = axios.create({
   baseURL: API_URL,
   headers: {
