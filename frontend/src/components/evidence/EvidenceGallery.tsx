@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useQEMS } from '../../context/QEMSContext';
 import { EvidenceItem } from '../../types';
+import { evidenceApi } from '../../services/api';
 
 export const EvidenceGallery: React.FC = () => {
   const { events, setSelectedEventId, setActiveSection, addToast } = useQEMS();
@@ -41,12 +42,22 @@ export const EvidenceGallery: React.FC = () => {
     setActiveSection('QUALITY EVENTS');
   };
 
-  const handleDownload = (fileName: string) => {
-    addToast({
-      type: 'info',
-      title: 'Evidence Package Downloaded',
-      description: `Downloaded ${fileName} with SHA-256 chain of custody hash.`,
-    });
+  const handleDownload = async (eventId: string, evidenceId: string, fileName: string) => {
+    try {
+      const url = await evidenceApi.getDownloadUrl(eventId, evidenceId);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      addToast({
+        type: 'info',
+        title: 'Evidence Download Ready',
+        description: `Opening ${fileName} with verified SHA-256 chain of custody.`,
+      });
+    } catch (err: any) {
+      addToast({
+        type: 'error',
+        title: 'Download Failed',
+        description: err?.response?.data?.detail || `Unable to retrieve download URL for ${fileName}.`,
+      });
+    }
   };
 
   return (
@@ -206,7 +217,7 @@ export const EvidenceGallery: React.FC = () => {
               <span>By: {item.uploadedBy}</span>
               <div className="flex items-center space-x-2">
                 <button
-                  onClick={() => handleDownload(item.fileName)}
+                  onClick={() => handleDownload(item.eventId, item.id, item.fileName)}
                   className="text-qems-text-muted hover:text-qems-brand-dark :text-indigo-400 font-medium flex items-center space-x-1"
                 >
                   <Download className="w-3 h-3" />

@@ -23,7 +23,9 @@ ALLOWED_EXTENSIONS = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".csv": "text/csv",
-    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
 }
 
 class EvidenceService:
@@ -86,13 +88,19 @@ class EvidenceService:
         
         # Check declared MIME vs Extension
         if declared_mime and declared_mime != expected_mime:
-            if not (ext == ".csv" and declared_mime in ["text/plain", "text/csv"]):
+            if ext == ".csv" and declared_mime in ["text/plain", "text/csv"]:
+                pass
+            elif ext == ".wav" and declared_mime in ["audio/wav", "audio/x-wav", "audio/wave"]:
+                pass
+            else:
                 raise HTTPException(status_code=400, detail="Declared content type does not match file extension")
 
         # Check Magic MIME vs Extension
         if detected_mime != expected_mime:
-            # Special case for text/plain being returned for csv sometimes by magic
+            # Special case for text/plain being returned for csv or x-wav for wav by magic
             if ext == ".csv" and detected_mime in ["text/plain", "text/csv"]:
+                pass
+            elif ext == ".wav" and detected_mime in ["audio/wav", "audio/x-wav", "audio/wave"]:
                 pass
             else:
                 raise HTTPException(status_code=400, detail="File content does not match its extension (magic byte mismatch)")

@@ -1,5 +1,5 @@
 from pydantic import BaseModel, ConfigDict
-from typing import Optional
+from typing import Optional, Union
 from datetime import datetime
 
 class EvidenceResponse(BaseModel):
@@ -10,7 +10,7 @@ class EvidenceResponse(BaseModel):
     quality_event_id: str
     title: str
     file_name: str
-    file_size: str
+    file_size: Union[int, str]
     mime_type: Optional[str] = None
     uploaded_by_id: str
     description: Optional[str] = None

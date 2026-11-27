@@ -27,14 +27,14 @@ async def upload_evidence(
     project_id: str,
     event_id: str,
     file: UploadFile = File(...),
-    title: str = Form(...),
+    title: Optional[str] = Form(None),
     description: Optional[str] = Form(None),
     auth: AuthContext = Depends(get_current_user),
     service: EvidenceService = Depends(get_evidence_service)
 ):
     if project_id not in auth.accessible_projects:
         raise HTTPException(status_code=403, detail="Project access denied")
-    if "EDIT_QUALITY_EVENT" not in auth.permissions:
+    if "EDIT_QUALITY_EVENT" not in auth.permissions and "CREATE_QUALITY_EVENT" not in auth.permissions:
         raise HTTPException(status_code=403, detail="Permission denied")
 
     evidence = await service.upload_evidence(
@@ -43,7 +43,7 @@ async def upload_evidence(
         event_id=event_id,
         user_id=auth.qems_user_id,
         file=file,
-        title=title,
+        title=(title or file.filename or "Evidence"),
         description=description
     )
     return evidence
@@ -82,6 +82,7 @@ async def download_evidence(
     import uuid
     log = EvidenceAccessLog(
         id=str(uuid.uuid4()),
+        tenant_id=auth.qems_tenant_id,
         project_id=project_id,
         evidence_id=evidence_id,
         accessed_by=auth.qems_user_id,

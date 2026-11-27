@@ -14,7 +14,8 @@ import {
 } from 'lucide-react';
 import { useQEMS } from '../../context/QEMSContext';
 import { Severity, QualityEvent } from '../../types';
-import { aiApi } from '../../services/api';
+import { aiApi, evidenceApi } from '../../services/api';
+import { useQueryClient } from '@tanstack/react-query';
 
 export const NewErrorModal: React.FC = () => {
   const {
@@ -63,8 +64,10 @@ export const NewErrorModal: React.FC = () => {
   const [compImpact, setCompImpact] = useState<'None' | 'Internal Guideline' | 'At Risk' | 'Breach'>('Internal Guideline');
   const [isRepeat, setIsRepeat] = useState(false);
 
+  const queryClient = useQueryClient();
   const [aiLoading, setAiLoading] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState<string[]>([]);
+  const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Sync defaults once taxonomy/projectUsers load asynchronously
@@ -152,7 +155,9 @@ export const NewErrorModal: React.FC = () => {
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      const names = Array.from(e.target.files).map((f: File) => f.name);
+      const files = Array.from(e.target.files) as File[];
+      const names = files.map((f: File) => f.name);
+      setAttachedFiles((prev) => [...prev, ...files]);
       setUploadedFiles((prev) => [...prev, ...names]);
       addToast({
         type: 'info',
@@ -199,7 +204,9 @@ export const NewErrorModal: React.FC = () => {
     
     // Fallback to browser standard paste
     if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length > 0) {
-      const names = Array.from(e.clipboardData.files).map(f => f.name);
+      const files = Array.from(e.clipboardData.files) as File[];
+      const names = files.map(f => f.name);
+      setAttachedFiles((prev) => [...prev, ...files]);
       setUploadedFiles((prev) => [...prev, ...names]);
       addToast({
         type: 'info',
@@ -296,6 +303,33 @@ export const NewErrorModal: React.FC = () => {
         correctiveActions: [],
       });
 
+      if (attachedFiles.length > 0) {
+        let uploadFailures = 0;
+        for (const file of attachedFiles) {
+          try {
+            await evidenceApi.upload(newEv.id, file, file.name);
+          } catch (uploadErr) {
+            console.warn('Evidence upload failed:', uploadErr);
+            uploadFailures++;
+          }
+        }
+        await queryClient.invalidateQueries({ queryKey: ['events'] });
+        if (uploadFailures > 0) {
+          addToast({
+            type: 'warning',
+            title: 'Partial Evidence Upload',
+            description: `Event created, but ${uploadFailures} evidence file(s) failed to upload.`,
+          });
+        }
+      }
+
+      setTitle('');
+      setDescription('');
+      setExpectedOutcome('');
+      setActualOutcome('');
+      setFinImpact(0);
+      setUploadedFiles([]);
+      setAttachedFiles([]);
       setIsNewErrorModalOpen(false);
       setSelectedEventId(newEv.id);
       setActiveSection('QUALITY EVENTS');
