@@ -2,6 +2,7 @@ from fastapi import Request, status
 from fastapi.responses import JSONResponse
 import uuid
 import logging
+import re
 import traceback
 from app.core.config import settings
 from app.domain.exceptions import (
@@ -28,9 +29,20 @@ class QEMSAPIException(Exception):
         self.message = message
         self.details = details or {}
 
+_LOCALHOST_ORIGIN_RE = re.compile(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$")
+
+def _with_cors_headers(request: Request, response: JSONResponse) -> JSONResponse:
+    """Ensure error responses emitted outside CORSMiddleware (e.g. ServerErrorMiddleware 500s) keep CORS headers."""
+    origin = request.headers.get("origin")
+    if origin and (origin in settings.CORS_ORIGINS or _LOCALHOST_ORIGIN_RE.match(origin)):
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+        response.headers["Vary"] = "Origin"
+    return response
+
 async def qems_exception_handler(request: Request, exc: QEMSAPIException):
     request_id = request.state.request_id if hasattr(request.state, "request_id") else str(uuid.uuid4())
-    return JSONResponse(
+    return _with_cors_headers(request, JSONResponse(
         status_code=exc.status_code,
         content={
             "error": {
@@ -40,7 +52,7 @@ async def qems_exception_handler(request: Request, exc: QEMSAPIException):
                 "request_id": request_id
             }
         },
-    )
+    ))
 
 async def business_error_handler(request: Request, exc: QEMSBusinessError):
     request_id = request.state.request_id if hasattr(request.state, "request_id") else str(uuid.uuid4())
@@ -52,7 +64,7 @@ async def business_error_handler(request: Request, exc: QEMSBusinessError):
     elif isinstance(exc, ConcurrentModificationError):
         status_code = status.HTTP_409_CONFLICT
         
-    return JSONResponse(
+    return _with_cors_headers(request, JSONResponse(
         status_code=status_code,
         content={
             "error": {
@@ -62,11 +74,11 @@ async def business_error_handler(request: Request, exc: QEMSBusinessError):
                 "request_id": request_id
             }
         },
-    )
+    ))
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     request_id = request.state.request_id if hasattr(request.state, "request_id") else str(uuid.uuid4())
-    return JSONResponse(
+    return _with_cors_headers(request, JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
             "error": {
@@ -76,7 +88,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
                 "request_id": request_id
             }
         },
-    )
+    ))
 
 async def global_exception_handler(request: Request, exc: Exception):
     request_id = request.state.request_id if hasattr(request.state, "request_id") else str(uuid.uuid4())
@@ -92,7 +104,7 @@ async def global_exception_handler(request: Request, exc: Exception):
             "traceback": traceback.format_exc().splitlines()
         }
 
-    return JSONResponse(
+    return _with_cors_headers(request, JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={
             "error": {
@@ -102,4 +114,4 @@ async def global_exception_handler(request: Request, exc: Exception):
                 "request_id": request_id
             }
         },
-    )
+    ))

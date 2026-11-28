@@ -24,13 +24,28 @@ class AuthenticationProvider:
         raise NotImplementedError()
 
 class ClerkAuthProvider(AuthenticationProvider):
+    @staticmethod
+    def _derive_issuer_from_pk(pub_key: str | None) -> str | None:
+        if not pub_key:
+            return None
+        import base64
+        parts = pub_key.split("_", 2)
+        if len(parts) < 3:
+            return None
+        b64 = parts[2] + "=" * (-len(parts[2]) % 4)
+        try:
+            domain = base64.b64decode(b64).decode("utf-8").rstrip("$")
+            return f"https://{domain}" if domain else None
+        except Exception:
+            return None
+
     def __init__(self):
-        # The JWKS URL is derived from the issuer URL
-        # For Clerk, it's typically https://<your_issuer_url>/.well-known/jwks.json
-        if not settings.CLERK_ISSUER_URL:
+        # The JWKS URL is derived from the issuer URL (or decoded from CLERK_PUBLISHABLE_KEY if omitted)
+        issuer_url = settings.CLERK_ISSUER_URL or self._derive_issuer_from_pk(settings.CLERK_PUBLISHABLE_KEY)
+        if not issuer_url:
             raise ValueError("CLERK_ISSUER_URL is required for Clerk authentication")
         
-        jwks_url = f"{settings.CLERK_ISSUER_URL}/.well-known/jwks.json"
+        jwks_url = f"{issuer_url.rstrip('/')}/.well-known/jwks.json"
         self.jwks_client = PyJWKClient(jwks_url)
         
     async def authenticate(self, request: Request, token: str, session: AsyncSession) -> AuthContext:
