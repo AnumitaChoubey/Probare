@@ -34,6 +34,7 @@ interface QEMSContextType {
   paretoDrillDownCategory: string | null; setParetoDrillDownCategory: (category: string | null) => void;
   activeSection: NavSection; setActiveSection: (section: NavSection) => void;
   selectedEventId: string | null; setSelectedEventId: (id: string | null) => void;
+  activeProjectId: string; setSelectedProjectId: (id: string) => void;
   events: QualityEvent[];
   calibrations: CalibrationSession[];
   slaPolicies: SLAPolicy[];
@@ -132,9 +133,14 @@ export const QEMSProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // Real taxonomy and users based on active project
-  const activeProjectId = sessionData?.accessible_projects?.[0] || '';
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const accessibleProjects = sessionData?.accessible_projects || [];
+  const activeProjectId =
+    (selectedProjectId && accessibleProjects.includes(selectedProjectId) ? selectedProjectId : '') ||
+    accessibleProjects[0] ||
+    '';
   
-  // Synchronize the API client's active project ID in an effect (not during render)
+  // Synchronize the API client's active project ID whenever it changes
   useEffect(() => {
     if (activeProjectId) {
       setActiveProjectId(activeProjectId);
@@ -258,7 +264,13 @@ export const QEMSProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const createEventMutation = useMutation({
     mutationFn: eventsApi.createEvent,
-    onSuccess: invalidateWorkflowQueries,
+    onSuccess: (newEv: QualityEvent) => {
+      queryClient.setQueriesData<QualityEvent[]>({ queryKey: ['events'] }, (old) => {
+        if (!Array.isArray(old)) return [newEv];
+        return [newEv, ...old.filter((e) => e.id !== newEv.id)];
+      });
+      invalidateWorkflowQueries();
+    },
     onError: (err: any) => addToast({ type: 'error', title: 'Operation Failed', description: extractErrMsg(err) }),
   });
 
@@ -409,6 +421,7 @@ export const QEMSProvider: React.FC<{ children: React.ReactNode }> = ({ children
       theme, setTheme, toggleTheme,
       activeSavedView, setActiveSavedView, paretoDrillDownCategory, setParetoDrillDownCategory,
       activeSection, setActiveSection, selectedEventId, setSelectedEventId,
+      activeProjectId, setSelectedProjectId,
       events, calibrations, slaPolicies, notifications, toasts, addToast, removeToast,
       isCommandPaletteOpen, setIsCommandPaletteOpen, isAiDrawerOpen, setIsAiDrawerOpen,
       isNewErrorModalOpen, setIsNewErrorModalOpen, isProfileModalOpen, setIsProfileModalOpen,

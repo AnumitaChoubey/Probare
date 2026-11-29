@@ -42,6 +42,8 @@ export const Header: React.FC = () => {
     setIsNewErrorModalOpen,
     setSelectedEventId,
     setActiveSection,
+    activeProjectId,
+    setSelectedProjectId,
     resetDemoData,
     addToast,
     theme,
@@ -133,17 +135,17 @@ export const Header: React.FC = () => {
             <span className="text-[10px] font-bold text-qems-text-disabled uppercase mr-2 tracking-wider">Project</span>
             <select
               className="text-xs py-1 px-2 bg-qems-bg-surface border border-qems-border rounded focus:outline-none focus:border-qems-brand text-qems-text-primary font-mono"
+              value={activeProjectId}
               onChange={(e) => {
                 const newProjectId = e.target.value;
                 if (newProjectId) {
-                  // Update the active project in the API client
+                  setSelectedProjectId(newProjectId);
                   setActiveProjectId(newProjectId);
-                  // Invalidate all cached queries so they refetch with the new project
+                  setSelectedEventId(null);
                   queryClient.invalidateQueries();
                   addToast({ type: 'success', title: 'Project Switched', description: `Now viewing project: ${e.target.options[e.target.selectedIndex].text}` });
                 }
               }}
-              defaultValue={sessionData?.accessible_projects?.[0]}
             >
               {projects.map((p: any) => (
                 <option key={p.id} value={p.id}>{p.name}</option>

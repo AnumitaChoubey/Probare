@@ -166,7 +166,14 @@ export const CommandCenter: React.FC = () => {
       const d = new Date();
       d.setDate(d.getDate() - i);
       const isoDay = d.toISOString().slice(0, 10);
-      const dayEvents = events.filter((ev) => (ev.date || '').slice(0, 10) === isoDay);
+      const dayEvents = events.filter((ev) => {
+        if (!ev.date) return false;
+        const parsed = new Date(ev.date);
+        if (!Number.isNaN(parsed.getTime())) {
+          return parsed.toISOString().slice(0, 10) === isoDay;
+        }
+        return ev.date.slice(0, 10) === isoDay;
+      });
       data.push({
         date: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
         volume: dayEvents.length,
@@ -251,7 +258,7 @@ export const CommandCenter: React.FC = () => {
           >
             <span>All Items</span>
             <span className="px-1.5 py-0.2 bg-black/15 text-[10px] rounded font-mono">
-              {rebuttalsWaiting.length + slaRisks.length + escalations.length + correctiveActionsDue.length}
+              {getFilteredActions().length}
             </span>
           </button>
 
