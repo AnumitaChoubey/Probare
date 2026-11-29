@@ -51,11 +51,17 @@ async def register_user(
             )
             
             sub = payload.get("sub")
-            email = payload.get("email") or payload.get("primary_email_address_id") or "unknown@clerk.dev"
-            name = payload.get("name", "New Clerk User")
-            
             if not sub:
                 raise HTTPException(status_code=400, detail="Token missing subject claim")
+
+            email = payload.get("email")
+            name = payload.get("name")
+            if not email or not name or name.startswith("user_"):
+                clerk_email, clerk_name = await AuthService.fetch_clerk_profile(sub)
+                email = email or clerk_email
+                name = name if (name and not name.startswith("user_")) else clerk_name
+            email = email or payload.get("primary_email_address_id") or f"{sub}@clerk.local"
+            name = name or "New User"
                 
             user = await AuthService.get_user_by_identity(session, "clerk", sub)
             if user:

@@ -74,8 +74,13 @@ class ClerkAuthProvider(AuthenticationProvider):
             
             if not user:
                 # Auto-provision: First-time Clerk user → create QEMS account automatically
-                email = payload.get("email") or payload.get("email_address") or f"{external_subject}@clerk.local"
+                email = payload.get("email") or payload.get("email_address")
                 name = payload.get("name") or payload.get("full_name")
+                if not email or not name or name.startswith("user_"):
+                    clerk_email, clerk_name = await AuthService.fetch_clerk_profile(external_subject)
+                    email = email or clerk_email
+                    name = name if (name and not name.startswith("user_")) else clerk_name
+                email = email or f"{external_subject}@clerk.local"
                 if not name or name == email.split("@")[0] or name.startswith("user_"):
                     name = "New User"
                 user = await AuthService.register_clerk_identity(
@@ -85,6 +90,20 @@ class ClerkAuthProvider(AuthenticationProvider):
                     name=name
                 )
                 await session.commit()
+            elif user.name == "New User" or user.email.endswith("@clerk.local"):
+                # Self-heal legacy placeholder profile created before Clerk profile sync
+                clerk_email, clerk_name = await AuthService.fetch_clerk_profile(external_subject)
+                updated = False
+                if clerk_name and user.name == "New User":
+                    user.name = clerk_name
+                    updated = True
+                if clerk_email and user.email.endswith("@clerk.local"):
+                    existing_email = (await session.execute(select(User).filter(User.email == clerk_email))).scalars().first()
+                    if not existing_email:
+                        user.email = clerk_email
+                        updated = True
+                if updated:
+                    await session.commit()
                 
             context = await AuthService.get_auth_context(session, user, external_tenant_id=user.tenant_id)
             logger.debug(f"AuthContext resolved for user_id={user.id}, roles={context.roles}")

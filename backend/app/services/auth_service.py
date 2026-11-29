@@ -7,6 +7,36 @@ import uuid
 
 class AuthService:
     """Service to handle user provisioning and identity mapping."""
+
+    @classmethod
+    async def fetch_clerk_profile(cls, provider_subject: str) -> tuple[Optional[str], Optional[str]]:
+        """Fetch real email and full name from Clerk Backend API when JWT claims omit them."""
+        from app.core.config import settings
+        if not settings.CLERK_SECRET_KEY or not provider_subject or not provider_subject.startswith("user_"):
+            return None, None
+        import httpx
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.get(
+                    f"https://api.clerk.com/v1/users/{provider_subject}",
+                    headers={"Authorization": f"Bearer {settings.CLERK_SECRET_KEY}"},
+                )
+            if resp.status_code != 200:
+                return None, None
+            data = resp.json()
+            emails = data.get("email_addresses") or []
+            primary_id = data.get("primary_email_address_id")
+            email = next(
+                (e.get("email_address") for e in emails if e.get("id") == primary_id and e.get("email_address")),
+                emails[0].get("email_address") if emails else None,
+            )
+            raw_name = " ".join(
+                p for p in [data.get("first_name"), data.get("last_name")] if p
+            )
+            full_name = " ".join(raw_name.split()).strip() or data.get("username")
+            return email, full_name
+        except Exception:
+            return None, None
     
     @classmethod
     async def get_user_by_identity(
