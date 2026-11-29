@@ -38,7 +38,9 @@ async def list_projects(
         return []
         
     result = await session.execute(
-        select(Project).where(Project.id.in_(auth_context.accessible_projects))
+        select(Project)
+        .where(Project.id.in_(auth_context.accessible_projects))
+        .order_by(Project.created_at.asc(), Project.id.asc())
     )
     projects = result.scalars().all()
     

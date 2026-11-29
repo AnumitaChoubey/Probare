@@ -241,10 +241,11 @@ class AuthService:
         )
         roles = list(roles_res.scalars().all())
         
-        # Fetch project memberships and roles
+        # Fetch project memberships and roles in deterministic order
         projects_res = await session.execute(
             select(ProjectMember)
             .filter(ProjectMember.user_id == user.id)
+            .order_by(ProjectMember.created_at.asc(), ProjectMember.project_id.asc())
         )
         pms = projects_res.scalars().all()
         accessible_projects = [pm.project_id for pm in pms]
