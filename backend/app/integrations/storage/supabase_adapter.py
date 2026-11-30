@@ -76,7 +76,6 @@ class SupabaseStorageAdapter(StorageAdapter):
                     "id": self.bucket,
                     "name": self.bucket,
                     "public": False,
-                    "file_size_limit": 26214400,
                 },
             )
             if create_resp.status_code in (200, 201, 409):

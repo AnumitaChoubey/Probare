@@ -11,11 +11,7 @@ export const evidenceApi = {
       formData.append('description', description);
     }
     
-    const response = await apiClient.post(`/projects/${projectId}/quality-events/${eventId}/evidence`, formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    });
+    const response = await apiClient.post(`/projects/${projectId}/quality-events/${eventId}/evidence`, formData);
     return response.data;
   },
   

@@ -15,7 +15,10 @@ from app.schemas.quality import EvidenceResponse
 router = APIRouter(prefix="/projects/{project_id}/quality-events/{event_id}/evidence", tags=["Evidence"])
 
 def get_evidence_service(db: AsyncSession = Depends(get_db)):
-    storage = get_storage_adapter()
+    try:
+        storage = get_storage_adapter()
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
     evidence_repo = EvidenceRepository()
     event_repo = QualityEventRepository()
     audit_service = AuditService()

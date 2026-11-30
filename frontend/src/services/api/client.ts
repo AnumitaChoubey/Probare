@@ -69,6 +69,14 @@ apiClient.interceptors.request.use(
       }
     }
     
+    if (config.data instanceof FormData && config.headers) {
+      if (typeof (config.headers as any).delete === 'function') {
+        (config.headers as any).delete('Content-Type');
+      } else {
+        delete config.headers['Content-Type'];
+      }
+    }
+
     if ((config.method === 'post' || config.method === 'patch' || config.method === 'put') && !config.headers['Idempotency-Key']) {
       // Use crypto.randomUUID() if available, fallback to a simple generator
       const getUUID = () => {

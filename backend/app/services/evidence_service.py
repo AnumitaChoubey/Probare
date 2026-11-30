@@ -1,7 +1,10 @@
 import uuid
 import hashlib
 import os
-import magic
+try:
+    import magic
+except Exception:
+    magic = None
 from fastapi import UploadFile
 from typing import List, Optional
 from loguru import logger
@@ -37,9 +40,12 @@ ALLOWED_EXTENSIONS = {
 }
 
 ALLOWED_MIME_ALIASES = {
-    ".csv": {"text/csv", "text/plain", "application/csv", "application/vnd.ms-excel"},
+    ".png": {"image/png", "image/x-png"},
+    ".jpg": {"image/jpeg", "image/jpg", "image/pjpeg"},
+    ".jpeg": {"image/jpeg", "image/jpg", "image/pjpeg"},
+    ".csv": {"text/csv", "text/plain", "application/csv", "text/x-csv", "application/vnd.ms-excel"},
     ".wav": {"audio/wav", "audio/x-wav", "audio/wave"},
-    ".mp3": {"audio/mpeg", "audio/mp3"},
+    ".mp3": {"audio/mpeg", "audio/mp3", "audio/x-mpeg", "audio/x-mp3"},
     ".m4a": {"audio/mp4", "audio/x-m4a", "audio/m4a", "video/mp4"},
     ".ogg": {"audio/ogg", "application/ogg"},
     ".webm": {"audio/webm", "video/webm"},
@@ -47,6 +53,36 @@ ALLOWED_MIME_ALIASES = {
     ".xlsx": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/zip"},
     ".doc": {"application/msword", "application/x-ole-storage"},
 }
+
+def _detect_signature_mime(header: bytes, ext: str, expected_mime: str) -> Optional[str]:
+    if header.startswith(b"%PDF-"):
+        return "application/pdf"
+    if header.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if header.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if header.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if len(header) >= 12 and header[:4] == b"RIFF":
+        if header[8:12] == b"WEBP":
+            return "image/webp"
+        if header[8:12] == b"WAVE":
+            return "audio/wav"
+    if header.startswith(b"PK\x03\x04"):
+        return "application/zip"
+    if header.startswith(b"\xd0\xcf\x11\xe0"):
+        return "application/msword"
+    if header.startswith(b"ID3") or (len(header) >= 2 and header[0] == 0xFF and (header[1] & 0xE0) == 0xE0):
+        return "audio/mpeg"
+    if header.startswith(b"OggS"):
+        return "audio/ogg"
+    if header.startswith(b"\x1a\x45\xdf\xa3"):
+        return "audio/webm"
+    if len(header) >= 8 and header[4:8] == b"ftyp":
+        return "audio/mp4"
+    if ext in (".csv", ".txt") and b"\x00" not in header:
+        return expected_mime
+    return None
 
 class EvidenceService:
     def __init__(self, 
@@ -96,14 +132,19 @@ class EvidenceService:
         header_chunk = file.file.read(2048)
         file.file.seek(0)
         
-        try:
-            detected_mime = magic.from_buffer(header_chunk, mime=True)
-        except Exception as e:
-            logger.error(f"Error reading magic bytes: {e}")
+        expected_mime = ALLOWED_EXTENSIONS[ext]
+        detected_mime = None
+        if magic is not None:
+            try:
+                detected_mime = magic.from_buffer(header_chunk, mime=True)
+            except Exception as e:
+                logger.warning(f"libmagic detection failed ({e}); falling back to signature check")
+        if not detected_mime:
+            detected_mime = _detect_signature_mime(header_chunk, ext, expected_mime)
+        if not detected_mime:
             raise HTTPException(status_code=400, detail="Could not determine file type securely")
 
         # 5. MIME consistency validation (Declared vs Extension vs Magic)
-        expected_mime = ALLOWED_EXTENSIONS[ext]
         allowed_mimes = ALLOWED_MIME_ALIASES.get(ext, {expected_mime})
         declared_mime = (file.content_type or "").split(";")[0].strip().lower()
 
@@ -146,9 +187,11 @@ class EvidenceService:
         # Upload to Storage
         try:
             await self.storage.upload_file(file.file, object_key, mime_type, metadata={"checksum": checksum})
+        except HTTPException:
+            raise
         except Exception as e:
             logger.error(f"Failed to upload file to storage: {e}")
-            raise HTTPException(status_code=500, detail="Storage upload failed")
+            raise HTTPException(status_code=500, detail=f"Storage upload failed: {str(e)[:180]}")
 
         # Persist DB Record
         try:

@@ -322,12 +322,20 @@ export const NewErrorModal: React.FC = () => {
 
       if (attachedFiles.length > 0) {
         let uploadFailures = 0;
+        let firstUploadError = '';
         for (const file of attachedFiles) {
           try {
             await evidenceApi.upload(newEv.id, file, file.name);
-          } catch (uploadErr) {
+          } catch (uploadErr: any) {
             console.warn('Evidence upload failed:', uploadErr);
             uploadFailures++;
+            if (!firstUploadError) {
+              firstUploadError =
+                uploadErr?.response?.data?.detail ||
+                uploadErr?.response?.data?.error?.message ||
+                uploadErr?.message ||
+                '';
+            }
           }
         }
         await queryClient.invalidateQueries({ queryKey: ['events'] });
@@ -335,7 +343,9 @@ export const NewErrorModal: React.FC = () => {
           addToast({
             type: 'warning',
             title: 'Partial Evidence Upload',
-            description: `Event created, but ${uploadFailures} evidence file(s) failed to upload.`,
+            description: firstUploadError
+              ? `Event created, but ${uploadFailures} file(s) failed: ${firstUploadError}`
+              : `Event created, but ${uploadFailures} evidence file(s) failed to upload.`,
           });
         }
       }
