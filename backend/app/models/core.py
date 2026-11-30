@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, ForeignKey, Table
+from sqlalchemy import Column, String, Text, ForeignKey, Table
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from .base import Base, UUIDMixin, TimestampMixin, TenantMixin
@@ -10,7 +10,9 @@ class Tenant(Base, UUIDMixin, TimestampMixin):
 
 class Project(Base, UUIDMixin, TimestampMixin, TenantMixin):
     __tablename__ = "projects"
+    project_code = Column(String(50), unique=True, index=True, nullable=True)
     name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
     taxonomy_config = Column(JSONB, nullable=True)
     tenant = relationship("Tenant")
 
