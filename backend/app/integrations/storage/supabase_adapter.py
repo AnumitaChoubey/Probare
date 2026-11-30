@@ -33,6 +33,10 @@ class SupabaseStorageAdapter(StorageAdapter):
             raise RuntimeError(
                 "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured for Supabase Storage."
             )
+        if raw_key.startswith("sb_publishable_"):
+            raise RuntimeError(
+                "SUPABASE_SERVICE_ROLE_KEY is a public 'sb_publishable_' key. Use your Supabase Secret key ('sb_secret_...') or legacy 'service_role' key instead."
+            )
 
         self.supabase_url = raw_url
         self.service_key = raw_key
@@ -78,6 +82,9 @@ class SupabaseStorageAdapter(StorageAdapter):
             if create_resp.status_code in (200, 201, 409):
                 self._verified_buckets.add(cache_key)
                 return
+            logger.error(
+                f"Failed to create Supabase bucket '{self.bucket}' ({create_resp.status_code}): {create_resp.text}"
+            )
             create_resp.raise_for_status()
 
         resp.raise_for_status()

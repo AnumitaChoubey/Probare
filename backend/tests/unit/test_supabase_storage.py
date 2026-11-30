@@ -97,3 +97,12 @@ async def test_supabase_upload_creates_bucket_and_signs_url(monkeypatch):
     deleted = await adapter.delete_file("tenant/a/file.pdf")
     assert deleted is True
     assert calls[-1][0] == "DELETE"
+
+
+def test_supabase_rejects_publishable_key():
+    with pytest.raises(RuntimeError, match="sb_publishable_"):
+        SupabaseStorageAdapter(
+            supabase_url="https://demo.supabase.co",
+            service_role_key="sb_publishable_12345",
+            bucket="qems-evidence",
+        )
