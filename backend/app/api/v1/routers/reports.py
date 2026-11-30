@@ -1,4 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, status
+from fastapi.responses import StreamingResponse
+import io
 from pydantic import BaseModel
 from typing import Dict, Any, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -94,11 +96,42 @@ async def get_report_templates(
     auth: AuthContext = Depends(get_current_user),
     service: ReportingService = Depends(get_reporting_service)
 ):
-    """Lists all templates for the project."""
+    """Lists all templates for the project (auto-seeding standard templates when empty)."""
     if project_id not in auth.accessible_projects:
         raise HTTPException(status_code=403, detail="Project access denied")
         
-    return await service.get_templates(tenant_id=auth.qems_tenant_id, project_id=project_id)
+    return await service.get_templates(
+        tenant_id=auth.qems_tenant_id,
+        project_id=project_id,
+        created_by=auth.qems_user_id,
+    )
+
+
+@router.get("/templates/{template_id}/download")
+async def download_report_csv(
+    project_id: str,
+    template_id: str,
+    auth: AuthContext = Depends(get_current_user),
+    service: ReportingService = Depends(get_reporting_service),
+):
+    """Generate and stream a live CSV report for the selected template."""
+    if project_id not in auth.accessible_projects:
+        raise HTTPException(status_code=403, detail="Project access denied")
+    try:
+        filename, csv_text = await service.build_csv_export(
+            tenant_id=auth.qems_tenant_id,
+            template_id=template_id,
+            project_id=project_id,
+            triggered_by=auth.qems_user_id,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+    return StreamingResponse(
+        io.BytesIO(csv_text.encode("utf-8")),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 @router.post("/templates/{template_id}/run", response_model=ReportRunResponse, status_code=status.HTTP_202_ACCEPTED)
 async def trigger_report_run(
