@@ -326,6 +326,7 @@ class QualityEventService:
                     "errorId": e.id,
                     "title": c.title,
                     "description": c.description,
+                    "type": "Preventative" if "prevent" in f"{c.title or ''} {c.description or ''}".lower() else "Corrective",
                     "owner": users_map.get(c.owner_id, c.owner_id),
                     "ownerId": c.owner_id,
                     "ownerRole": "Owner",
