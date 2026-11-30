@@ -19,10 +19,16 @@ class Settings(BaseSettings):
     DATABASE_URL: str
     REDIS_URL: str
     
-    STORAGE_ENDPOINT: str
-    STORAGE_ACCESS_KEY: str
-    STORAGE_SECRET_KEY: str
-    STORAGE_BUCKET: str
+    STORAGE_PROVIDER: str = "auto"  # "auto" | "supabase" | "minio"
+    STORAGE_ENDPOINT: str = "http://localhost:9000"
+    STORAGE_ACCESS_KEY: str = "minioadmin"
+    STORAGE_SECRET_KEY: str = "minioadmin"
+    STORAGE_BUCKET: str = "qems-evidence"
+
+    # Supabase Storage configuration
+    SUPABASE_URL: str | None = None
+    SUPABASE_SERVICE_ROLE_KEY: str | None = None
+    SUPABASE_STORAGE_BUCKET: str | None = None
 
     MICROSOFT_CLIENT_ID: str | None = None
     MICROSOFT_TENANT_ID: str | None = None

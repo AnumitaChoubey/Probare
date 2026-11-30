@@ -194,12 +194,24 @@ export const NewErrorModal: React.FC = () => {
     if (window.qems?.clipboard) {
       const imgDataUrl = await window.qems.clipboard.readImage();
       if (imgDataUrl) {
-        setUploadedFiles((prev) => [...prev, `pasted-image-${Date.now()}.png`]);
-        addToast({
-          type: 'info',
-          title: 'Clipboard Image Attached',
-          description: 'Image pasted directly from clipboard.',
-        });
+        try {
+          const blob = await (await fetch(imgDataUrl)).blob();
+          const fileName = `pasted-image-${Date.now()}.png`;
+          const pastedFile = new File([blob], fileName, { type: 'image/png' });
+          setAttachedFiles((prev) => [...prev, pastedFile]);
+          setUploadedFiles((prev) => [...prev, fileName]);
+          addToast({
+            type: 'info',
+            title: 'Clipboard Image Attached',
+            description: 'Image pasted directly from clipboard.',
+          });
+        } catch {
+          addToast({
+            type: 'warning',
+            title: 'Clipboard Paste Failed',
+            description: 'Could not read image data from clipboard.',
+          });
+        }
         return; // Handled by Electron
       }
     }
@@ -657,26 +669,20 @@ export const NewErrorModal: React.FC = () => {
             </label>
             <div 
               className="border border-dashed border-slate-300 rounded p-3 text-center hover:bg-qems-bg-surface :bg-slate-800 cursor-pointer relative transition"
-              onClick={() => {
-                if (window.qems) {
-                  handleNativeFileUpload();
-                }
-              }}
             >
-              {!window.qems && (
-                <input
-                  type="file"
-                  multiple
-                  onChange={handleFileUpload}
-                  className="absolute inset-0 opacity-0 cursor-pointer"
-                />
-              )}
+              <input
+                type="file"
+                multiple
+                accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.csv,.txt,.doc,.docx,.xlsx,.mp3,.wav,.m4a,.ogg,.webm"
+                onChange={handleFileUpload}
+                className="absolute inset-0 opacity-0 cursor-pointer"
+              />
               <Upload className="w-4 h-4 mx-auto text-qems-text-disabled mb-1" />
               <div className="text-qems-text-secondary font-medium">
                 Click or drag files here to attach evidence (or Ctrl+V to paste)
               </div>
               <div className="text-[10px] text-qems-text-disabled ">
-                MP3, WAV, PNG, JPEG, PDF up to 25MB
+                Images, PDF, DOC/DOCX, XLSX, CSV, TXT, MP3, WAV, M4A, OGG up to 25MB
               </div>
             </div>
 

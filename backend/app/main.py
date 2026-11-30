@@ -99,15 +99,30 @@ async def health_ready(db: AsyncSession = Depends(get_db)):
         await r.ping()
         await r.aclose()
         
-        # Check MinIO connection but don't fail health check if it's localhost in production
+        # Check Object Storage connection (Supabase or MinIO), non-fatal
         import httpx
+        from app.integrations.storage.factory import is_supabase_storage_configured
         try:
-            minio_health_url = f"{settings.STORAGE_ENDPOINT}/minio/health/live"
             async with httpx.AsyncClient() as client:
-                resp = await client.get(minio_health_url, timeout=2.0)
-                resp.raise_for_status()
+                if is_supabase_storage_configured() and settings.SUPABASE_URL and settings.SUPABASE_SERVICE_ROLE_KEY:
+                    bucket = (settings.SUPABASE_STORAGE_BUCKET or settings.STORAGE_BUCKET or "qems-evidence").strip()
+                    sb_url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/bucket/{bucket}"
+                    resp = await client.get(
+                        sb_url,
+                        headers={
+                            "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}",
+                            "apikey": settings.SUPABASE_SERVICE_ROLE_KEY,
+                        },
+                        timeout=2.0,
+                    )
+                    if resp.status_code not in (200, 404):
+                        resp.raise_for_status()
+                else:
+                    minio_health_url = f"{settings.STORAGE_ENDPOINT}/minio/health/live"
+                    resp = await client.get(minio_health_url, timeout=2.0)
+                    resp.raise_for_status()
         except Exception as e:
-            logger.warning(f"MinIO health check failed (non-fatal): {e}")
+            logger.warning(f"Object storage health check failed (non-fatal): {e}")
 
         return {"status": "ready"}
     except Exception as e:

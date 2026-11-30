@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException
+from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Query
 from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user
@@ -7,7 +7,7 @@ from app.core.database import get_db
 from app.services.evidence_service import EvidenceService
 from app.repositories.evidence_repository import EvidenceRepository
 from app.repositories.quality_event_repository import QualityEventRepository
-from app.integrations.storage.minio_adapter import MinIOStorageAdapter
+from app.integrations.storage.factory import get_storage_adapter
 from app.services.audit_service import AuditService
 from app.services.timeline_service import TimelineService
 from app.schemas.quality import EvidenceResponse
@@ -15,7 +15,7 @@ from app.schemas.quality import EvidenceResponse
 router = APIRouter(prefix="/projects/{project_id}/quality-events/{event_id}/evidence", tags=["Evidence"])
 
 def get_evidence_service(db: AsyncSession = Depends(get_db)):
-    storage = MinIOStorageAdapter()
+    storage = get_storage_adapter()
     evidence_repo = EvidenceRepository()
     event_repo = QualityEventRepository()
     audit_service = AuditService()
@@ -66,6 +66,7 @@ async def download_evidence(
     project_id: str,
     event_id: str,
     evidence_id: str,
+    inline: bool = Query(False),
     auth: AuthContext = Depends(get_current_user),
     service: EvidenceService = Depends(get_evidence_service),
     session: AsyncSession = Depends(get_db)
@@ -75,7 +76,7 @@ async def download_evidence(
     if "VIEW_QUALITY_EVENT" not in auth.permissions:
         raise HTTPException(status_code=403, detail="Permission denied")
     
-    url = await service.get_download_url(project_id, event_id, evidence_id)
+    url = await service.get_download_url(project_id, event_id, evidence_id, inline=inline)
     
     # Immutably log access per spec Section 9
     from app.models.quality import EvidenceAccessLog

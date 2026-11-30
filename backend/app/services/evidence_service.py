@@ -22,10 +22,30 @@ ALLOWED_EXTENSIONS = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
     ".csv": "text/csv",
+    ".txt": "text/plain",
+    ".doc": "application/msword",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".mp3": "audio/mpeg",
     ".wav": "audio/wav",
+    ".m4a": "audio/mp4",
+    ".ogg": "audio/ogg",
+    ".webm": "audio/webm",
+}
+
+ALLOWED_MIME_ALIASES = {
+    ".csv": {"text/csv", "text/plain", "application/csv", "application/vnd.ms-excel"},
+    ".wav": {"audio/wav", "audio/x-wav", "audio/wave"},
+    ".mp3": {"audio/mpeg", "audio/mp3"},
+    ".m4a": {"audio/mp4", "audio/x-m4a", "audio/m4a", "video/mp4"},
+    ".ogg": {"audio/ogg", "application/ogg"},
+    ".webm": {"audio/webm", "video/webm"},
+    ".docx": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/zip"},
+    ".xlsx": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/zip"},
+    ".doc": {"application/msword", "application/x-ole-storage"},
 }
 
 class EvidenceService:
@@ -84,26 +104,14 @@ class EvidenceService:
 
         # 5. MIME consistency validation (Declared vs Extension vs Magic)
         expected_mime = ALLOWED_EXTENSIONS[ext]
-        declared_mime = file.content_type
-        
-        # Check declared MIME vs Extension
-        if declared_mime and declared_mime != expected_mime:
-            if ext == ".csv" and declared_mime in ["text/plain", "text/csv"]:
-                pass
-            elif ext == ".wav" and declared_mime in ["audio/wav", "audio/x-wav", "audio/wave"]:
-                pass
-            else:
-                raise HTTPException(status_code=400, detail="Declared content type does not match file extension")
+        allowed_mimes = ALLOWED_MIME_ALIASES.get(ext, {expected_mime})
+        declared_mime = (file.content_type or "").split(";")[0].strip().lower()
 
-        # Check Magic MIME vs Extension
-        if detected_mime != expected_mime:
-            # Special case for text/plain being returned for csv or x-wav for wav by magic
-            if ext == ".csv" and detected_mime in ["text/plain", "text/csv"]:
-                pass
-            elif ext == ".wav" and detected_mime in ["audio/wav", "audio/x-wav", "audio/wave"]:
-                pass
-            else:
-                raise HTTPException(status_code=400, detail="File content does not match its extension (magic byte mismatch)")
+        if declared_mime and declared_mime not in allowed_mimes:
+            raise HTTPException(status_code=400, detail="Declared content type does not match file extension")
+
+        if detected_mime not in allowed_mimes:
+            raise HTTPException(status_code=400, detail="File content does not match its extension (magic byte mismatch)")
 
         # 6. SHA-256 Checksum Calculation
         sha256 = hashlib.sha256()
@@ -215,9 +223,9 @@ class EvidenceService:
             raise HTTPException(status_code=404, detail="Evidence not found")
         return evidence
 
-    async def get_download_url(self, project_id: str, event_id: str, evidence_id: str) -> str:
+    async def get_download_url(self, project_id: str, event_id: str, evidence_id: str, inline: bool = False) -> str:
         evidence = await self.get_evidence(project_id, event_id, evidence_id)
-        content_disposition = f"attachment; filename=\"{evidence.file_name}\""
+        content_disposition = None if inline else f'attachment; filename="{evidence.file_name}"'
         url = await self.storage.generate_presigned_url(
             evidence.storage_path, 
             expiration_seconds=3600,

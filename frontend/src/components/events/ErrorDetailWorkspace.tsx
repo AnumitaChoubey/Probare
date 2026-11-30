@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Calendar,
@@ -26,6 +27,8 @@ import {
   FileCode,
   Sliders,
   ChevronRight,
+  Upload,
+  Download,
 } from 'lucide-react';
 import { useQEMS } from '../../context/QEMSContext';
 import { StatusBadge, SeverityBadge, SLABadge } from '../common/StatusBadge';
@@ -38,11 +41,15 @@ import {
   RootCauseAnalysis,
   CorrectiveAction,
 } from '../../types';
-import { aiApi } from '../../services/api';
+import { aiApi, evidenceApi } from '../../services/api';
 import { formatEventId } from '../../services/api/events';
 import { EventCommunication } from './EventCommunication';
 
 export const ErrorDetailWorkspace: React.FC = () => {
+  const queryClient = useQueryClient();
+  const evidenceInputRef = useRef<HTMLInputElement | null>(null);
+  const [isUploadingEvidence, setIsUploadingEvidence] = useState(false);
+  const [audioUrls, setAudioUrls] = useState<Record<string, string>>({});
   const {
     selectedEventId,
     setSelectedEventId,
@@ -548,56 +555,171 @@ export const ErrorDetailWorkspace: React.FC = () => {
                   Attached Evidence Artifacts ({(event.evidence || []).length})
                 </h3>
               </div>
-              <span className="text-[10px] text-qems-text-disabled font-mono">Chain of Custody Verified</span>
+              <div className="flex items-center space-x-2">
+                {(hasPermission('EDIT_QUALITY_EVENT') || hasPermission('CREATE_QUALITY_EVENT')) && (
+                  <>
+                    <input
+                      ref={evidenceInputRef}
+                      type="file"
+                      multiple
+                      accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.csv,.txt,.doc,.docx,.xlsx,.mp3,.wav,.m4a,.ogg,.webm"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const files = e.target.files ? Array.from(e.target.files) : [];
+                        if (files.length === 0) return;
+                        setIsUploadingEvidence(true);
+                        let uploadedCount = 0;
+                        try {
+                          for (const file of files) {
+                            await evidenceApi.upload(event.id, file, file.name);
+                            uploadedCount++;
+                          }
+                          await queryClient.invalidateQueries({ queryKey: ['events'] });
+                          addToast({
+                            type: 'success',
+                            title: 'Evidence Uploaded',
+                            description: `${uploadedCount} file(s) stored cleanly in Supabase.`,
+                          });
+                        } catch (err: any) {
+                          addToast({
+                            type: 'error',
+                            title: 'Upload Failed',
+                            description: err?.response?.data?.detail || 'Could not upload evidence file.',
+                          });
+                        } finally {
+                          setIsUploadingEvidence(false);
+                          if (evidenceInputRef.current) evidenceInputRef.current.value = '';
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={isUploadingEvidence}
+                      onClick={() => evidenceInputRef.current?.click()}
+                      className="px-2 py-1 rounded bg-qems-brand-light text-qems-brand-dark border border-qems-brand hover:bg-indigo-100 text-[11px] font-semibold inline-flex items-center space-x-1 transition disabled:opacity-60"
+                    >
+                      <Upload className="w-3 h-3" />
+                      <span>{isUploadingEvidence ? 'Uploading...' : 'Upload File'}</span>
+                    </button>
+                  </>
+                )}
+                <span className="text-[10px] text-qems-text-disabled font-mono hidden sm:inline">Chain of Custody Verified</span>
+              </div>
             </div>
 
             <div className="space-y-2">
+              {(event.evidence || []).length === 0 && (
+                <div className="text-xs text-qems-text-muted py-3 text-center border border-dashed border-qems-border rounded">
+                  No evidence files attached yet. Upload images, PDFs, documents, or audio recordings.
+                </div>
+              )}
               {(event.evidence || []).map((evItem) => (
                 <div
                   key={evItem.id}
                   className="p-2.5 rounded border border-qems-border bg-qems-bg-surface/50 hover:bg-qems-bg-surface :bg-slate-800 transition space-y-2"
                 >
-                  <div className="flex items-center justify-between text-xs">
-                    <div className="flex items-center space-x-2">
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <div className="flex items-center space-x-2 min-w-0">
                       {evItem.type === 'audio' ? (
-                        <Volume2 className="w-4 h-4 text-qems-brand-dark " />
+                        <Volume2 className="w-4 h-4 text-qems-brand-dark shrink-0" />
                       ) : evItem.type === 'screenshot' ? (
-                        <FileCode className="w-4 h-4 text-qems-success " />
+                        <FileCode className="w-4 h-4 text-qems-success shrink-0" />
                       ) : (
-                        <FileSpreadsheet className="w-4 h-4 text-qems-warning " />
+                        <FileSpreadsheet className="w-4 h-4 text-qems-warning shrink-0" />
                       )}
-                      <span className="font-semibold text-qems-text-primary ">{evItem.fileName}</span>
+                      <span className="font-semibold text-qems-text-primary truncate">{evItem.fileName}</span>
                     </div>
-                    <span className="text-[10px] text-qems-text-disabled font-mono">{evItem.fileSize}</span>
+                    <div className="flex items-center space-x-2 shrink-0">
+                      <span className="text-[10px] text-qems-text-disabled font-mono">{evItem.fileSize}</span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const url = await evidenceApi.getDownloadUrl(event.id, evItem.id, true);
+                            window.open(url, '_blank', 'noopener,noreferrer');
+                          } catch (err: any) {
+                            addToast({
+                              type: 'error',
+                              title: 'Preview Failed',
+                              description: err?.response?.data?.detail || `Unable to open ${evItem.fileName}.`,
+                            });
+                          }
+                        }}
+                        className="px-1.5 py-0.5 rounded border border-qems-border bg-qems-bg-white hover:bg-qems-bg-secondary text-qems-text-secondary text-[10px] font-medium inline-flex items-center space-x-1"
+                        title="Open preview"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        <span>View</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const url = await evidenceApi.getDownloadUrl(event.id, evItem.id, false);
+                            window.open(url, '_blank', 'noopener,noreferrer');
+                          } catch (err: any) {
+                            addToast({
+                              type: 'error',
+                              title: 'Download Failed',
+                              description: err?.response?.data?.detail || `Unable to download ${evItem.fileName}.`,
+                            });
+                          }
+                        }}
+                        className="px-1.5 py-0.5 rounded border border-qems-border bg-qems-bg-white hover:bg-qems-bg-secondary text-qems-brand-dark text-[10px] font-medium inline-flex items-center space-x-1"
+                        title="Download evidence"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>Download</span>
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Audio Waveform Mock snippet */}
+                  {/* Audio Player */}
                   {evItem.type === 'audio' && (
-                    <div className="bg-slate-900 rounded-md p-2.5 text-white flex items-center space-x-3">
-                      <button className="w-7 h-7 rounded-full bg-qems-brand flex items-center justify-center text-white shrink-0 hover:bg-qems-brand-dark">
-                        <Play className="w-3.5 h-3.5 ml-0.5" />
-                      </button>
-                      <div className="flex-1 space-y-1">
-                        <div className="flex justify-between text-[10px] font-mono text-qems-text-disabled">
-                          <span>04:12</span>
-                          <span className="text-amber-400 font-bold">Defect @ 04:28</span>
-                          <span>11:45</span>
-                        </div>
-                        <div className="flex items-center space-x-0.5 h-4">
-                          {[3, 8, 12, 6, 14, 20, 16, 10, 8, 15, 22, 18, 12, 9, 5, 14, 19, 21, 15, 9, 4].map(
-                            (h, idx) => (
-                              <div
-                                key={idx}
-                                className={`w-1 rounded-full ${
-                                  idx >= 8 && idx <= 12 ? 'bg-amber-400' : 'bg-slate-600'
-                                }`}
-                                style={{ height: `${h}px` }}
-                              />
-                            )
-                          )}
+                    audioUrls[evItem.id] ? (
+                      <audio controls autoPlay src={audioUrls[evItem.id]} className="w-full h-8" />
+                    ) : (
+                      <div className="bg-slate-900 rounded-md p-2.5 text-white flex items-center space-x-3">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const url = await evidenceApi.getDownloadUrl(event.id, evItem.id, true);
+                              setAudioUrls((prev) => ({ ...prev, [evItem.id]: url }));
+                            } catch (err: any) {
+                              addToast({
+                                type: 'error',
+                                title: 'Playback Failed',
+                                description: err?.response?.data?.detail || `Unable to load audio for ${evItem.fileName}.`,
+                              });
+                            }
+                          }}
+                          className="w-7 h-7 rounded-full bg-qems-brand flex items-center justify-center text-white shrink-0 hover:bg-qems-brand-dark"
+                          title="Play audio evidence"
+                        >
+                          <Play className="w-3.5 h-3.5 ml-0.5" />
+                        </button>
+                        <div className="flex-1 space-y-1">
+                          <div className="flex justify-between text-[10px] font-mono text-qems-text-disabled">
+                            <span>Audio Recording</span>
+                            <span>{evItem.fileSize}</span>
+                          </div>
+                          <div className="flex items-center space-x-0.5 h-4">
+                            {[3, 8, 12, 6, 14, 20, 16, 10, 8, 15, 22, 18, 12, 9, 5, 14, 19, 21, 15, 9, 4].map(
+                              (h, idx) => (
+                                <div
+                                  key={idx}
+                                  className={`w-1 rounded-full ${
+                                    idx >= 8 && idx <= 12 ? 'bg-amber-400' : 'bg-slate-600'
+                                  }`}
+                                  style={{ height: `${h}px` }}
+                                />
+                              )
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
+                    )
                   )}
 
                   {/* Highlighting transcript text */}
