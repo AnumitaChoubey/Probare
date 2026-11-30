@@ -4,6 +4,7 @@ from .base import Base, UUIDMixin, TimestampMixin, ProjectMixin
 
 class CalibrationSession(Base, UUIDMixin, TimestampMixin, ProjectMixin):
     __tablename__ = "calibration_sessions"
+    session_code = Column(String(50), unique=True, index=True, nullable=True)
     title = Column(String(255), nullable=False)
     scheduled_date = Column(DateTime(timezone=True), nullable=False)
     process_id = Column(String(36), nullable=False, index=True)

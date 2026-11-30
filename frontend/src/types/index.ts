@@ -243,24 +243,28 @@ export interface QualityEvent {
 }
 
 export interface CalibrationParticipant {
+  id?: string;
   name: string;
   role: string;
-  score?: number;
+  score?: number | null;
   submitted: boolean;
   notes?: string;
 }
 
 export interface CalibrationSession {
   id: string;
+  sessionCode?: string;
   title: string;
   scheduledDate: string;
   processArea: string;
   status: 'Scheduled' | 'In Progress' | 'Completed';
   participants: CalibrationParticipant[];
   sampleCaseId: string;
-  scoreVariance: number;
-  finalCalibratedScore?: number;
-  decisionRationale?: string;
+  sampleCaseNumber?: string;
+  sampleCaseTitle?: string;
+  scoreVariance?: number | null;
+  finalCalibratedScore?: number | null;
+  decisionRationale?: string | null;
 }
 
 export interface NotificationItem {
