@@ -15,6 +15,7 @@ import {
 import { useQEMS } from '../../context/QEMSContext';
 import { StatusBadge, SeverityBadge, SLABadge } from '../common/StatusBadge';
 import { SLATimer } from '../common/SLATimer';
+import { formatEventId } from '../../services/api/events';
 
 export const DisputeCenter: React.FC = () => {
   const {
@@ -139,7 +140,7 @@ export const DisputeCenter: React.FC = () => {
                 >
                   <div className="flex items-center justify-between mb-1">
                     <span className="font-mono text-xs font-bold text-qems-brand-dark ">
-                      {ev.id}
+                      {formatEventId(ev)}
                     </span>
                     <SLABadge status={ev.slaStatus} hoursRemaining={ev.slaHoursRemaining} />
                   </div>
@@ -180,7 +181,7 @@ export const DisputeCenter: React.FC = () => {
                 <div>
                   <div className="flex items-center space-x-2 mb-1">
                     <span className="font-mono text-xs font-bold text-qems-brand-dark ">
-                      {selectedEvent.id}
+                      {formatEventId(selectedEvent)}
                     </span>
                     <StatusBadge status={selectedEvent.status} />
                     <SeverityBadge severity={selectedEvent.severity} />

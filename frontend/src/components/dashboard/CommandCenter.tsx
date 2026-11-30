@@ -23,6 +23,7 @@ import {
 import { useQEMS } from '../../context/QEMSContext';
 import { StatusBadge, SeverityBadge, SLABadge } from '../common/StatusBadge';
 import { QualityEvent } from '../../types';
+import { formatEventId } from '../../services/api/events';
 import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Cell
 } from 'recharts';
@@ -229,7 +230,7 @@ export const CommandCenter: React.FC = () => {
                 className="px-3 py-1.5 bg-qems-brand-light hover:bg-qems-brand-light :bg-indigo-900/50 text-qems-brand-dark border border-qems-brand rounded-md text-xs font-semibold flex items-center space-x-1.5 transition"
               >
                 <Zap className="w-3.5 h-3.5 text-qems-brand-dark " />
-                <span>Priority Case: {(events.find((e) => e.severity === 'CRITICAL') || events[0]).id.slice(0, 18)}</span>
+                <span>Priority Case: {formatEventId(events.find((e) => e.severity === 'CRITICAL') || events[0])}</span>
               </button>
             )}
             <button
@@ -384,7 +385,7 @@ export const CommandCenter: React.FC = () => {
                   className="hover:bg-qems-brand-light/40 :bg-indigo-950/30 cursor-pointer transition group"
                 >
                   <td className="py-2.5 px-4 font-mono font-bold text-qems-brand-dark group-hover:underline">
-                    {item.id}
+                    {formatEventId(item)}
                   </td>
                   <td className="py-2.5 px-3">
                     <div className="font-semibold text-qems-text-primary ">{item.title}</div>

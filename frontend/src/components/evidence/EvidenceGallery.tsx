@@ -14,18 +14,20 @@ import {
 import { useQEMS } from '../../context/QEMSContext';
 import { EvidenceItem } from '../../types';
 import { evidenceApi } from '../../services/api';
+import { formatEventId } from '../../services/api/events';
 
 export const EvidenceGallery: React.FC = () => {
   const { events, setSelectedEventId, setActiveSection, addToast } = useQEMS();
   const [filterType, setFilterType] = useState<string>('ALL');
 
   // Collect all evidence items from events
-  const allEvidence: (EvidenceItem & { eventId: string; eventTitle: string; sopId: string })[] = [];
+  const allEvidence: (EvidenceItem & { eventId: string; eventNumber?: string; eventTitle: string; sopId: string })[] = [];
   (events || []).forEach((ev) => {
     (ev.evidence || []).forEach((evItem) => {
       allEvidence.push({
         ...evItem,
         eventId: ev.id,
+        eventNumber: ev.eventNumber,
         eventTitle: ev.title,
         sopId: ev.sopId,
       });
@@ -207,7 +209,7 @@ export const EvidenceGallery: React.FC = () => {
                   onClick={() => openEvent(item.eventId)}
                   className="font-mono font-bold text-qems-brand-dark hover:underline"
                 >
-                  {item.eventId}
+                  {formatEventId({ id: item.eventId, eventNumber: item.eventNumber })}
                 </button>
                 <div className="text-[11px] text-qems-text-muted truncate">{item.eventTitle}</div>
               </div>

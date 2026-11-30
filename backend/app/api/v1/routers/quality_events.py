@@ -92,6 +92,8 @@ async def create_quality_event(
     error_type_id = event_in.error_type_id or "Unclassified"
     sop_id = event_in.sop_id or "SOP-GEN-001"
 
+    event_number = await workflow_service.event_service.next_event_number(session)
+
     event = workflow_service.event_service.create_event(
         session=session,
         tenant_id=auth_context.qems_tenant_id,
@@ -112,6 +114,7 @@ async def create_quality_event(
         compliance_impact=event_in.compliance_impact,
         expected_outcome=event_in.expected_outcome,
         actual_outcome=event_in.actual_outcome,
+        event_number=event_number,
     )
     
     await session.flush()

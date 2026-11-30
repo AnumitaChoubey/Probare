@@ -1,6 +1,8 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Any, Dict, Optional
 from datetime import datetime, timezone
+import re
+import secrets
 import uuid
 
 from app.models.quality import QualityEvent
@@ -121,6 +123,18 @@ class QualityEventService:
         
         return items, total_count, next_cursor
 
+    async def next_event_number(self, session: AsyncSession) -> str:
+        """Generate the next sequential human-readable event number (e.g., QE-10001)."""
+        from sqlalchemy.future import select
+        res = await session.execute(select(QualityEvent.event_number))
+        max_num = 10000
+        for raw in res.scalars().all():
+            if raw:
+                m = re.fullmatch(r"QE-(\d+)", raw.strip())
+                if m:
+                    max_num = max(max_num, int(m.group(1)))
+        return f"QE-{max_num + 1}"
+
     def create_event(
         self,
         session: AsyncSession,
@@ -143,14 +157,15 @@ class QualityEventService:
         compliance_impact: Optional[str] = None,
         expected_outcome: Optional[str] = None,
         actual_outcome: Optional[str] = None,
+        event_number: Optional[str] = None,
     ) -> QualityEvent:
         """Create a new QualityEvent. No SLA calculation until Logged state."""
-        event_number = f"QE-{uuid.uuid4().hex[:8].upper()}"
+        resolved_number = event_number or f"QE-{10000 + secrets.randbelow(90000)}"
         
         event = self.repository.create_obj(
             tenant_id=tenant_id,
             project_id=project_id,
-            event_number=event_number,
+            event_number=resolved_number,
             title=title,
             description=description,
             employee_id=employee_id,

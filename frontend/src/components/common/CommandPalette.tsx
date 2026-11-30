@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useQEMS, NavSection } from '../../context/QEMSContext';
 import { UserRole } from '../../types';
+import { formatEventId } from '../../services/api/events';
 
 export const CommandPalette: React.FC = () => {
   const {
@@ -51,6 +52,7 @@ export const CommandPalette: React.FC = () => {
     .filter(
       (e) =>
         e.id.toLowerCase().includes(query.toLowerCase()) ||
+        formatEventId(e).toLowerCase().includes(query.toLowerCase()) ||
         e.title.toLowerCase().includes(query.toLowerCase()) ||
         e.employee.toLowerCase().includes(query.toLowerCase()) ||
         e.sopId.toLowerCase().includes(query.toLowerCase())
@@ -184,7 +186,7 @@ export const CommandPalette: React.FC = () => {
               onClick={() => handleSelectEvent(events[0].id)}
               className="px-2 py-1 bg-qems-bg-secondary text-qems-text-secondary font-medium rounded hover:bg-slate-200 :bg-slate-700 flex items-center space-x-1 shrink-0 font-mono border border-qems-border "
             >
-              <span>Latest Case: {events[0].id.slice(0, 16)}</span>
+              <span>Latest Case: {formatEventId(events[0])}</span>
             </button>
           )}
         </div>
@@ -208,7 +210,7 @@ export const CommandPalette: React.FC = () => {
                     <div>
                       <div className="flex items-center space-x-2">
                         <span className="font-mono text-xs font-bold text-qems-text-primary group-hover:text-qems-brand-dark :text-indigo-400">
-                          {ev.id}
+                          {formatEventId(ev)}
                         </span>
                         <span className="text-[11px] font-medium text-qems-text-secondary ">
                           {ev.title}

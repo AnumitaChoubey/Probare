@@ -18,6 +18,7 @@ import {
 import { useQEMS } from '../../context/QEMSContext';
 import { StatusBadge, SeverityBadge, SLABadge } from '../common/StatusBadge';
 import { QualityEvent, Severity, QualityStatus, SLAStatus } from '../../types';
+import { formatEventId } from '../../services/api/events';
 
 export const QualityEventsTable: React.FC = () => {
   const {
@@ -86,6 +87,7 @@ export const QualityEventsTable: React.FC = () => {
       const matchesSearch =
         !q ||
         ev.id.toLowerCase().includes(q) ||
+        formatEventId(ev).toLowerCase().includes(q) ||
         ev.title.toLowerCase().includes(q) ||
         ev.employee.toLowerCase().includes(q) ||
         ev.processArea.toLowerCase().includes(q) ||
@@ -184,7 +186,7 @@ export const QualityEventsTable: React.FC = () => {
       'Root Cause',
     ];
     const rows = sortedEvents.map((e) => [
-      e.id,
+      formatEventId(e),
       e.date,
       `"${e.employee}"`,
       `"${e.team}"`,
@@ -439,10 +441,10 @@ export const QualityEventsTable: React.FC = () => {
 
                 {visibleColumns.id && (
                   <th
-                    onClick={() => handleSort('id')}
+                    onClick={() => handleSort('eventNumber')}
                     className="py-2 px-3 cursor-pointer hover:bg-qems-bg-secondary :bg-slate-700/50 transition whitespace-nowrap"
                   >
-                    Error ID {renderSortIndicator('id')}
+                    Error ID {renderSortIndicator('eventNumber')}
                   </th>
                 )}
 
@@ -576,7 +578,7 @@ export const QualityEventsTable: React.FC = () => {
                       {/* ID */}
                       {visibleColumns.id && (
                         <td className="py-1.5 px-3 font-mono font-bold text-qems-brand-dark whitespace-nowrap">
-                          {ev.id}
+                          {formatEventId(ev)}
                           {isHeroCase && (
                             <span className="ml-1.5 px-1 py-0.2 bg-qems-brand text-white text-[9px] font-sans font-bold rounded">
                               HERO

@@ -1,6 +1,12 @@
 import { apiClient, ensureActiveProjectId } from './client';
 import { QualityEvent, QualityStatus } from '../../types';
 
+export const formatEventId = (ev?: { id?: string; eventNumber?: string } | null): string => {
+  if (!ev) return '';
+  if (ev.eventNumber) return ev.eventNumber;
+  return ev.id ? `QE-${ev.id.slice(0, 5).toUpperCase()}` : '';
+};
+
 // Maps backend snake_case response → frontend camelCase QualityEvent type
 function mapEventFromApi(e: any): QualityEvent {
   const now = new Date();
@@ -10,6 +16,7 @@ function mapEventFromApi(e: any): QualityEvent {
 
   return {
     id: e.id,
+    eventNumber: e.event_number || (e.id ? `QE-${String(e.id).slice(0, 5).toUpperCase()}` : undefined),
     title: e.title || '(Untitled)',
     date: e.created_at ? new Date(e.created_at).toLocaleString() : '',
     employee: e.employee_name || e.employee_id || 'Unknown',

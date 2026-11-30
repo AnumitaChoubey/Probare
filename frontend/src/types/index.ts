@@ -200,7 +200,8 @@ export interface AuditEvent {
 }
 
 export interface QualityEvent {
-  id: string; // e.g. "QEMS-2026-001284"
+  id: string;
+  eventNumber?: string; // e.g. "QE-10001"
   title: string;
   date: string;
   employee: string;

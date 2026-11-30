@@ -39,6 +39,7 @@ import {
   CorrectiveAction,
 } from '../../types';
 import { aiApi } from '../../services/api';
+import { formatEventId } from '../../services/api/events';
 import { EventCommunication } from './EventCommunication';
 
 export const ErrorDetailWorkspace: React.FC = () => {
@@ -321,7 +322,7 @@ export const ErrorDetailWorkspace: React.FC = () => {
         <div className="flex items-center space-x-2">
           <span className="text-xs text-qems-text-muted font-medium">Record ID:</span>
           <span className="font-mono text-sm font-bold text-qems-brand-dark bg-qems-brand-light px-2 py-0.5 rounded border border-qems-brand ">
-            {event.id}
+            {formatEventId(event)}
           </span>
         </div>
       </div>

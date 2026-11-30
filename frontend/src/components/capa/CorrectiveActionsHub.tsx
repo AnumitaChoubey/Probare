@@ -12,19 +12,21 @@ import {
 } from 'lucide-react';
 import { useQEMS } from '../../context/QEMSContext';
 import { CorrectiveAction } from '../../types';
+import { formatEventId } from '../../services/api/events';
 
 export const CorrectiveActionsHub: React.FC = () => {
   const { events, setSelectedEventId, setActiveSection, updateCorrectiveActionStatus } = useQEMS();
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
 
   // Gather all CAPAs from all events
-  const allCapas: (CorrectiveAction & { eventTitle: string; processArea: string })[] = [];
+  const allCapas: (CorrectiveAction & { eventTitle: string; processArea: string; eventNumber?: string })[] = [];
   (events || []).forEach((ev) => {
     (ev.correctiveActions || []).forEach((ca) => {
       allCapas.push({
         ...ca,
         eventTitle: ev.title,
         processArea: ev.processArea,
+        eventNumber: ev.eventNumber,
       });
     });
   });
@@ -168,7 +170,7 @@ export const CorrectiveActionsHub: React.FC = () => {
                       onClick={() => openEvent(ca.errorId)}
                       className="inline-flex items-center space-x-1 text-qems-brand-dark hover:text-indigo-800 :text-indigo-300 font-medium font-mono text-[11px]"
                     >
-                      <span>{ca.errorId}</span>
+                      <span>{formatEventId({ id: ca.errorId, eventNumber: ca.eventNumber })}</span>
                       <ArrowRight className="w-3 h-3" />
                     </button>
                   </td>

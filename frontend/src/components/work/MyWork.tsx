@@ -20,6 +20,7 @@ import {
 import { useQEMS } from '../../context/QEMSContext';
 import { StatusBadge, SeverityBadge, SLABadge } from '../common/StatusBadge';
 import { QualityEvent } from '../../types';
+import { formatEventId } from '../../services/api/events';
 
 type WorkTab = 'ALL' | 'NEEDS_ACTION' | 'DUE_SOON' | 'OVERDUE' | 'COMPLETED';
 
@@ -138,19 +139,19 @@ export const MyWork: React.FC = () => {
       addToast({
         type: 'success',
         title: 'Action Completed',
-        description: `${event.id} approved directly from My Work queue.`,
+        description: `${formatEventId(event)} approved directly from My Work queue.`,
       });
     } else if (actionType === 'acknowledge') {
       addToast({
         type: 'info',
         title: 'Task Acknowledged',
-        description: `Receipt confirmed for ${event.id}. Due date locked.`,
+        description: `Receipt confirmed for ${formatEventId(event)}. Due date locked.`,
       });
     } else if (actionType === 'request_extension') {
       addToast({
         type: 'warning',
         title: 'Extension Requested',
-        description: `SLA extension request submitted for ${event.id}: "${quickNote || 'Pending compliance audit'}".`,
+        description: `SLA extension request submitted for ${formatEventId(event)}: "${quickNote || 'Pending compliance audit'}".`,
       });
     }
 
@@ -311,7 +312,7 @@ export const MyWork: React.FC = () => {
                         onClick={() => openEvent(item.eventId)}
                         className="hover:underline flex items-center space-x-1"
                       >
-                        <span>{item.eventId}</span>
+                        <span>{formatEventId(item.event)}</span>
                       </button>
                     </td>
                     <td className="py-2 px-3">
@@ -401,8 +402,8 @@ export const MyWork: React.FC = () => {
                 </span>
                 <h3 className="font-bold text-qems-text-primary text-sm">
                   {quickActionModal.actionType === 'approve'
-                    ? `Quick Sign-off: ${quickActionModal.event.id}`
-                    : `Request SLA Extension: ${quickActionModal.event.id}`}
+                    ? `Quick Sign-off: ${formatEventId(quickActionModal.event)}`
+                    : `Request SLA Extension: ${formatEventId(quickActionModal.event)}`}
                 </h3>
               </div>
               <button
