@@ -90,7 +90,7 @@ async def download_evidence(
         project_id=project_id,
         evidence_id=evidence_id,
         accessed_by=auth.qems_user_id,
-        action="download"
+        action="view" if inline else "download",
     )
     session.add(log)
     await session.commit()
