@@ -126,29 +126,55 @@ export const NewErrorModal: React.FC = () => {
         description,
         processArea,
         financialImpact: finImpact,
+        availableErrorTypes: errorTypesList,
+        availableSops: availableSops.map((s: any) => s.id),
       });
 
-      if (data.errorType) setErrorType(data.errorType);
-      if (data.sopId) setSopId(data.sopId);
-      if (data.suggestedTitle && !title) setTitle(data.suggestedTitle);
-      if (data.expectedOutcome && !expectedOutcome) setExpectedOutcome(data.expectedOutcome);
-      if (data.actualOutcome && !actualOutcome) setActualOutcome(data.actualOutcome);
+      if (data.errorType) {
+        const matchedErr = errorTypesList.find(
+          (et) => et.toLowerCase() === String(data.errorType).trim().toLowerCase()
+        );
+        if (matchedErr) {
+          setErrorType(matchedErr);
+        } else {
+          setErrorType('Other');
+          setOtherErrorType(String(data.errorType));
+        }
+      }
+      if (data.sopId) {
+        const rawSop = String(data.sopId).trim().toLowerCase();
+        const matchedSop = availableSops.find(
+          (s: any) =>
+            String(s.id).toLowerCase() === rawSop ||
+            rawSop.startsWith(String(s.id).toLowerCase())
+        );
+        if (matchedSop) {
+          setSopId((matchedSop as any).id);
+        } else {
+          setSopId('Other');
+          setOtherSopId(String(data.sopId));
+        }
+      }
+      if (data.suggestedTitle) setTitle(data.suggestedTitle);
+      if (data.expectedOutcome) setExpectedOutcome(data.expectedOutcome);
+      if (data.actualOutcome) setActualOutcome(data.actualOutcome);
 
       addToast({
         type: 'success',
         title: 'AI Classification Applied',
-        description: `Matched to ${data.sopId || 'SOP'} with severity ${data.suggestedSeverity || currentSeverity}.`,
+        description: `Classified as "${data.errorType || 'Quality Error'}" (${data.suggestedSeverity || currentSeverity}).`,
       });
-    } catch (err) {
-      console.warn('AI classify fallback:', err);
-      // Fallback auto matcher
-      setTitle(`Procedural deviation during ${processArea}`);
-      setExpectedOutcome('Transaction processed in strict compliance with SOP guidelines.');
-      setActualOutcome('Incorrect parameter applied causing downstream adjustment.');
+    } catch (err: any) {
+      console.warn('AI classify failed:', err);
+      const detail = err?.response?.data?.detail;
+      const reason =
+        (typeof detail === 'object' ? detail?.reason || detail?.message : detail) ||
+        err?.message ||
+        'AI service is currently unavailable.';
       addToast({
-        type: 'info',
-        title: 'Auto-Classification Applied',
-        description: 'Pre-filled outcomes based on process standard.',
+        type: 'warning',
+        title: 'AI Classification Unavailable',
+        description: reason,
       });
     } finally {
       setAiLoading(false);

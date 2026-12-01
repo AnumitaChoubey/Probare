@@ -78,7 +78,7 @@ async def check_capability_gate(
             id=str(uuid.uuid4()),
             tenant_id=tenant_id,
             provider=provider_name,
-            model_name="gemini-1.5-flash" if provider_name == "gemini" else "mock-deterministic",
+            model_name="gemini-2.5-flash" if provider_name == "gemini" else "mock-deterministic",
             is_active=True,
             capability_flags={},
             capability_caps={},
@@ -220,15 +220,27 @@ class AICapabilityService:
         process_area: Optional[str],
         invoked_by: str,
         provider_instance,
+        available_error_types: Optional[list[str]] = None,
+        available_sops: Optional[list[str]] = None,
     ) -> Dict[str, Any]:
         """Capability 2: Auto-categorization suggestion."""
         config = await check_capability_gate(session, tenant_id, "categorize")
+
+        structured_input: Dict[str, Any] = {
+            "description": description,
+            "process_area": process_area or "General",
+        }
+        if available_error_types:
+            structured_input["available_error_types"] = ", ".join(available_error_types)
+        if available_sops:
+            structured_input["available_sops"] = ", ".join(available_sops)
 
         request = AIAnalysisRequest(
             analysis_type="quality_event_classification",
             tenant_id=tenant_id, project_id=project_id,
             quality_event_id=event_id, event_version=0,
-            structured_input={"description": description, "process_area": process_area},
+            structured_input=structured_input,
+            model_config_override={"model": config.model_name} if config.model_name else None,
         )
         result = await provider_instance.analyze(request)
         if result.error_info:

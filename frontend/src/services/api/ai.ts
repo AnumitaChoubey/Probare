@@ -7,6 +7,8 @@ export const aiApi = {
       event_id: data.eventId || data.event_id || 'new-draft',
       description: data.description,
       process_area: data.processArea || data.process_area,
+      available_error_types: data.availableErrorTypes,
+      available_sops: data.availableSops,
     });
     return response.data;
   },

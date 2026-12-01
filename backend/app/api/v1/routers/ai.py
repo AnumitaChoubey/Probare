@@ -54,6 +54,8 @@ class CategorizationRequest(BaseModel):
     event_id: str
     description: str
     process_area: Optional[str] = None
+    available_error_types: Optional[List[str]] = None
+    available_sops: Optional[List[str]] = None
 
 class SummarizeRebuttalRequest(BaseModel):
     event_id: str
@@ -128,6 +130,8 @@ async def categorize_event(
             event_id=req.event_id, description=req.description,
             process_area=req.process_area,
             invoked_by=auth.qems_user_id, provider_instance=_get_provider(),
+            available_error_types=req.available_error_types,
+            available_sops=req.available_sops,
         )
         await db.commit()
         return result

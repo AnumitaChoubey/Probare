@@ -19,8 +19,13 @@ PROMPT_TEMPLATES: dict = {
         "\"summary\": \"...\", \"confidence\": \"HIGH|MEDIUM|LOW\", \"rationale\": \"...\"}}"
     ),
     "quality_event_classification": (
-        "You are a quality management expert. Classify the following quality event.\n\n"
-        "Description: {description}\nProcess Area: {process_area}\n\n"
+        "You are a quality management expert. Classify the following quality event based ONLY on the description below.\n\n"
+        "Description: {description}\n"
+        "Process Area: {process_area}\n"
+        "Available Error Types: {available_error_types}\n"
+        "Available SOPs: {available_sops}\n\n"
+        "Choose the closest matching errorType from Available Error Types (or provide a concise specific error type if none fit) "
+        "and the closest sopId from Available SOPs. Write a specific, non-generic suggestedTitle, expectedOutcome, and actualOutcome.\n"
         "Return JSON: {{\"errorType\": \"...\", \"sopId\": \"...\", \"suggestedTitle\": \"...\", "
         "\"expectedOutcome\": \"...\", \"actualOutcome\": \"...\", \"suggestedSeverity\": \"CRITICAL|HIGH|MEDIUM|LOW\", "
         "\"confidence\": \"HIGH|MEDIUM|LOW\", \"rationale\": \"...\"}}"
@@ -89,12 +94,21 @@ _INPUT_COST_PER_1K = 0.000075
 _OUTPUT_COST_PER_1K = 0.0003
 
 
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+FALLBACK_GEMINI_MODEL = "gemini-flash-latest"
+_RETIRED_MODELS = {"gemini-1.5-flash", "gemini-1.5-flash-latest", "gemini-1.5-pro", "gemini-pro"}
+
+
 def _build_prompt(request: AIAnalysisRequest) -> str:
     """Builds a deterministic, per-capability prompt from the request."""
     template = PROMPT_TEMPLATES.get(request.analysis_type)
     if template:
+        params = dict(request.structured_input or {})
+        if request.analysis_type == "quality_event_classification":
+            params.setdefault("available_error_types", "Any applicable operational quality error type")
+            params.setdefault("available_sops", "Any applicable SOP ID")
         try:
-            return template.format(**request.structured_input)
+            return template.format(**params)
         except KeyError:
             pass  # Fall through to generic if template keys don't match input keys
     # Generic fallback
@@ -141,12 +155,12 @@ class GeminiProvider(AIProvider):
                 error_info="Invalid Gemini API key format. Key should start with 'AIza'. Get one from https://aistudio.google.com/apikey"
             )
 
-        model = (
-            request.model_config_override.get("model", "gemini-1.5-flash")
+        raw_model = (
+            request.model_config_override.get("model", DEFAULT_GEMINI_MODEL)
             if request.model_config_override
-            else "gemini-1.5-flash"
+            else DEFAULT_GEMINI_MODEL
         )
-        url = f"{self.base_url}/{model}:generateContent?key={self.api_key}"
+        model = DEFAULT_GEMINI_MODEL if raw_model in _RETIRED_MODELS or not raw_model else raw_model
 
         # Build a per-capability deterministic prompt
         prompt = _build_prompt(request)
@@ -157,11 +171,21 @@ class GeminiProvider(AIProvider):
         }
 
         start_time = time.time()
+        candidates_to_try = [model] if model == FALLBACK_GEMINI_MODEL else [model, FALLBACK_GEMINI_MODEL]
+        data = None
+        last_status_error = None
         try:
             async with httpx.AsyncClient() as client:
-                response = await client.post(url, json=payload, timeout=30.0)
-                response.raise_for_status()
-                data = response.json()
+                for candidate_model in candidates_to_try:
+                    url = f"{self.base_url}/{candidate_model}:generateContent?key={self.api_key}"
+                    response = await client.post(url, json=payload, timeout=30.0)
+                    if response.status_code == 404 and candidate_model != candidates_to_try[-1]:
+                        logger.warning(f"Gemini model '{candidate_model}' returned 404; retrying with '{candidates_to_try[-1]}'")
+                        continue
+                    response.raise_for_status()
+                    model = candidate_model
+                    data = response.json()
+                    break
         except httpx.ConnectError:
             # Network unreachable — maps to "offline" state (spec Section 11.2)
             logger.warning("Gemini API unreachable — device may be offline")
@@ -172,6 +196,7 @@ class GeminiProvider(AIProvider):
                 error_info="OFFLINE: Cannot reach AI provider. Working offline."
             )
         except httpx.HTTPStatusError as e:
+            last_status_error = e
             logger.error(f"Gemini API returned status {e.response.status_code}: {e.response.text}")
             return AIAnalysisResult(
                 structured_output={},
@@ -195,7 +220,11 @@ class GeminiProvider(AIProvider):
             if not candidates:
                 raise ValueError("No candidates returned from Gemini")
 
-            text_response = candidates[0]["content"]["parts"][0]["text"]
+            text_response = candidates[0]["content"]["parts"][0]["text"].strip()
+            if text_response.startswith("```"):
+                text_response = text_response.strip("`")
+                if text_response.lower().startswith("json"):
+                    text_response = text_response[4:].strip()
             structured_output = json.loads(text_response)
 
             if not isinstance(structured_output, dict):
