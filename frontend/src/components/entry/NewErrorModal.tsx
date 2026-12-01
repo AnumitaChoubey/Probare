@@ -159,10 +159,30 @@ export const NewErrorModal: React.FC = () => {
       if (data.expectedOutcome) setExpectedOutcome(data.expectedOutcome);
       if (data.actualOutcome) setActualOutcome(data.actualOutcome);
 
+      // Build enriched, clean description inside the description box
+      const parts: string[] = [];
+      parts.push(String(data.refinedDescription || description).trim());
+      const analysisLines: string[] = [];
+      if (data.possibleReason) analysisLines.push(`Possible Reason: ${data.possibleReason}`);
+      if (data.probableRootCause) analysisLines.push(`Probable Root Cause: ${data.probableRootCause}`);
+      if (data.intentAssessment) analysisLines.push(`Real Error vs. Intentional Check: ${data.intentAssessment}`);
+      if (Array.isArray(data.resolutionSuggestions) && data.resolutionSuggestions.length > 0) {
+        analysisLines.push(
+          `Suggested Resolution:\n${data.resolutionSuggestions.map((s: string) => `- ${s}`).join('\n')}`
+        );
+      } else if (typeof data.resolutionSuggestions === 'string' && data.resolutionSuggestions.trim()) {
+        analysisLines.push(`Suggested Resolution: ${data.resolutionSuggestions.trim()}`);
+      }
+      if (analysisLines.length > 0) {
+        parts.push(analysisLines.join('\n'));
+      }
+      setDescription(parts.join('\n\n'));
+      if (errors.description) setErrors((prev) => ({ ...prev, description: '' }));
+
       addToast({
         type: 'success',
-        title: 'AI Classification Applied',
-        description: `Classified as "${data.errorType || 'Quality Error'}" (${data.suggestedSeverity || currentSeverity}).`,
+        title: 'AI Classification & Analysis Applied',
+        description: `Refined description & classified as "${data.errorType || 'Quality Error'}" (${data.suggestedSeverity || currentSeverity}).`,
       });
     } catch (err: any) {
       console.warn('AI classify failed:', err);
@@ -534,7 +554,7 @@ export const NewErrorModal: React.FC = () => {
               </button>
             </div>
             <textarea
-              rows={3}
+              rows={6}
               required
               placeholder="Describe the discrepancy observed during quality audit sampling (minimum 15 characters)..."
               value={description}

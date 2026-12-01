@@ -19,15 +19,22 @@ PROMPT_TEMPLATES: dict = {
         "\"summary\": \"...\", \"confidence\": \"HIGH|MEDIUM|LOW\", \"rationale\": \"...\"}}"
     ),
     "quality_event_classification": (
-        "You are a quality management expert. Classify the following quality event based ONLY on the description below.\n\n"
+        "You are a senior quality management & fraud-governance investigator. Analyze the quality event description below.\n\n"
         "Description: {description}\n"
         "Process Area: {process_area}\n"
         "Available Error Types: {available_error_types}\n"
         "Available SOPs: {available_sops}\n\n"
-        "Choose the closest matching errorType from Available Error Types (or provide a concise specific error type if none fit) "
-        "and the closest sopId from Available SOPs. Write a specific, non-generic suggestedTitle, expectedOutcome, and actualOutcome.\n"
+        "Tasks:\n"
+        "1. Pick the closest matching errorType from Available Error Types (or provide a concise specific error type) and closest sopId from Available SOPs.\n"
+        "2. Write a specific suggestedTitle, expectedOutcome, and actualOutcome.\n"
+        "3. Rewrite the user's raw description cleanly as 'refinedDescription' in clear, professional plain text preserving all specific facts.\n"
+        "4. Explain 'possibleReason' (why this likely occurred), 'probableRootCause' (systemic root cause such as Process Gap, Training Gap, System Gap, SOP Ambiguity), "
+        "'intentAssessment' (whether indicators point to an unintentional mistake vs. intentional bypass/override and what audit checks verify intent), "
+        "and 'resolutionSuggestions' (2-3 concrete steps to fix and prevent recurrence).\n\n"
         "Return JSON: {{\"errorType\": \"...\", \"sopId\": \"...\", \"suggestedTitle\": \"...\", "
         "\"expectedOutcome\": \"...\", \"actualOutcome\": \"...\", \"suggestedSeverity\": \"CRITICAL|HIGH|MEDIUM|LOW\", "
+        "\"refinedDescription\": \"...\", \"possibleReason\": \"...\", \"probableRootCause\": \"...\", "
+        "\"intentAssessment\": \"...\", \"resolutionSuggestions\": [\"...\", \"...\"], "
         "\"confidence\": \"HIGH|MEDIUM|LOW\", \"rationale\": \"...\"}}"
     ),
     "rebuttal_summarization": (
