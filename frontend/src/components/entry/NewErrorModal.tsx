@@ -162,19 +162,26 @@ export const NewErrorModal: React.FC = () => {
       // Build enriched, clean description inside the description box
       const parts: string[] = [];
       parts.push(String(data.refinedDescription || description).trim());
-      const analysisLines: string[] = [];
-      if (data.possibleReason) analysisLines.push(`Possible Reason: ${data.possibleReason}`);
-      if (data.probableRootCause) analysisLines.push(`Probable Root Cause: ${data.probableRootCause}`);
-      if (data.intentAssessment) analysisLines.push(`Real Error vs. Intentional Check: ${data.intentAssessment}`);
-      if (Array.isArray(data.resolutionSuggestions) && data.resolutionSuggestions.length > 0) {
-        analysisLines.push(
-          `Suggested Resolution:\n${data.resolutionSuggestions.map((s: string) => `- ${s}`).join('\n')}`
-        );
-      } else if (typeof data.resolutionSuggestions === 'string' && data.resolutionSuggestions.trim()) {
-        analysisLines.push(`Suggested Resolution: ${data.resolutionSuggestions.trim()}`);
+      const analysisBlocks: string[] = [];
+      if (data.possibleReason) {
+        analysisBlocks.push(`Possible Reason:\n${String(data.possibleReason).trim()}`);
       }
-      if (analysisLines.length > 0) {
-        parts.push(analysisLines.join('\n'));
+      if (data.probableRootCause) {
+        analysisBlocks.push(`Probable Root Cause:\n${String(data.probableRootCause).trim()}`);
+      }
+      if (data.intentAssessment) {
+        analysisBlocks.push(`Real Error vs. Intentional Check:\n${String(data.intentAssessment).trim()}`);
+      }
+      if (Array.isArray(data.resolutionSuggestions) && data.resolutionSuggestions.length > 0) {
+        const bullets = data.resolutionSuggestions
+          .map((s: string, i: number) => `${i + 1}. ${String(s).trim()}`)
+          .join('\n');
+        analysisBlocks.push(`Suggested Resolution:\n${bullets}`);
+      } else if (typeof data.resolutionSuggestions === 'string' && data.resolutionSuggestions.trim()) {
+        analysisBlocks.push(`Suggested Resolution:\n${data.resolutionSuggestions.trim()}`);
+      }
+      if (analysisBlocks.length > 0) {
+        parts.push(analysisBlocks.join('\n\n'));
       }
       setDescription(parts.join('\n\n'));
       if (errors.description) setErrors((prev) => ({ ...prev, description: '' }));

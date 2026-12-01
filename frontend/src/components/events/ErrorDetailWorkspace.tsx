@@ -45,6 +45,103 @@ import { aiApi, evidenceApi } from '../../services/api';
 import { formatEventId } from '../../services/api/events';
 import { EventCommunication } from './EventCommunication';
 
+const SECTION_STYLES: Record<string, { badge: string; bg: string; border: string }> = {
+  'Possible Reason': {
+    badge: 'text-amber-800',
+    bg: 'bg-amber-50/60',
+    border: 'border-amber-200',
+  },
+  'Probable Root Cause': {
+    badge: 'text-purple-800',
+    bg: 'bg-purple-50/60',
+    border: 'border-purple-200',
+  },
+  'Real Error vs. Intentional Check': {
+    badge: 'text-rose-800',
+    bg: 'bg-rose-50/60',
+    border: 'border-rose-200',
+  },
+  'Suggested Resolution': {
+    badge: 'text-emerald-800',
+    bg: 'bg-emerald-50/60',
+    border: 'border-emerald-200',
+  },
+};
+
+const StructuredDescription: React.FC<{ text?: string }> = ({ text }) => {
+  if (!text) return null;
+
+  const headings = Object.keys(SECTION_STYLES);
+  const pattern = new RegExp(`(${headings.map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}):\\s*`, 'g');
+  const matches = [...text.matchAll(pattern)];
+
+  if (matches.length === 0) {
+    return (
+      <p className="text-qems-text-secondary bg-qems-bg-surface p-3 rounded border border-qems-border-light leading-relaxed text-xs whitespace-pre-line">
+        {text}
+      </p>
+    );
+  }
+
+  const summary = text.slice(0, matches[0].index).trim();
+  const sections = matches.map((m, idx) => {
+    const start = (m.index ?? 0) + m[0].length;
+    const end = idx + 1 < matches.length ? matches[idx + 1].index : text.length;
+    return {
+      title: m[1],
+      body: text.slice(start, end).trim(),
+    };
+  });
+
+  return (
+    <div className="space-y-2.5">
+      {summary && (
+        <p className="text-qems-text-primary bg-qems-bg-surface p-3 rounded border border-qems-border leading-relaxed text-xs whitespace-pre-line">
+          {summary}
+        </p>
+      )}
+      <div className="space-y-2">
+        {sections.map((sec) => {
+          const style = SECTION_STYLES[sec.title] || {
+            badge: 'text-qems-text-secondary',
+            bg: 'bg-qems-bg-surface',
+            border: 'border-qems-border',
+          };
+          const bulletItems =
+            sec.title === 'Suggested Resolution'
+              ? sec.body
+                  .split(/\n|(?:^|\s)(?=-\s|\d+\.\s)/)
+                  .map((line) => line.replace(/^(-\s*|\d+\.\s*)/, '').trim())
+                  .filter(Boolean)
+              : [];
+
+          return (
+            <div
+              key={sec.title}
+              className={`p-2.5 rounded border ${style.bg} ${style.border} space-y-1`}
+            >
+              <span className={`text-[10px] font-bold uppercase tracking-wider block ${style.badge}`}>
+                {sec.title}
+              </span>
+              {bulletItems.length > 1 ? (
+                <ul className="list-disc pl-4 space-y-1 text-xs text-qems-text-secondary leading-relaxed">
+                  {bulletItems.map((item, i) => (
+                    <li key={i}>{item}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-qems-text-secondary leading-relaxed whitespace-pre-line">
+                  {sec.body}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 export const ErrorDetailWorkspace: React.FC = () => {
   const queryClient = useQueryClient();
   const evidenceInputRef = useRef<HTMLInputElement | null>(null);
@@ -464,13 +561,11 @@ export const ErrorDetailWorkspace: React.FC = () => {
             </div>
 
             {/* Description */}
-            <div className="pt-3 border-t border-qems-border-light space-y-1.5 text-xs">
+            <div className="pt-3 border-t border-qems-border-light space-y-2 text-xs">
               <span className="text-[10px] text-qems-text-disabled uppercase font-semibold block">
                 Detailed Error Description
               </span>
-              <p className="text-qems-text-secondary bg-qems-bg-surface p-2.5 rounded border border-qems-border-light leading-relaxed text-xs">
-                {event.description}
-              </p>
+              <StructuredDescription text={event.description} />
             </div>
 
             {/* Expected vs Actual */}
