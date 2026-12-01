@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  QualityEvent, QualityStatus, UserRole, CalibrationSession, SLAPolicy,
+  QualityEvent, QualityStatus, UserRole, ALLOWED_USER_ROLES, CalibrationSession, SLAPolicy,
   NotificationItem, AuditEvent, RebuttalRecord, RootCauseAnalysis,
   CorrectiveAction, EffectivenessReview, DisputeCategory, AppTheme,
   AppDensity, SavedViewType, RolePermissions
@@ -114,14 +114,11 @@ export const QEMSProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (sessionData?.roles?.length > 0) {
       const isSystemAdmin = sessionData.roles.includes('System Administrator');
-      const allRoles: UserRole[] = [
-        'Frontline Employee', 'QA Auditor', 'Team Lead', 'QA Manager', 
-        'QA Reviewer', 'Quality Governance', 'Executive / Leadership', 'System Administrator'
-      ];
-      const validRoles = isSystemAdmin ? allRoles : sessionData.roles;
+      const validRoles: UserRole[] = isSystemAdmin ? [...ALLOWED_USER_ROLES] : sessionData.roles;
       
       if (!validRoles.includes(currentRole)) {
-         setCurrentRole(sessionData.roles[0] as UserRole);
+         const fallbackRole = sessionData.roles.find((r) => (ALLOWED_USER_ROLES as readonly string[]).includes(r)) || ALLOWED_USER_ROLES[0];
+         setCurrentRole(fallbackRole as UserRole);
       }
     }
   }, [sessionData, currentRole]);

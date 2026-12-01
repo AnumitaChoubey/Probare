@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useQEMS } from '../../context/QEMSContext';
 import { adminApi, projectsApi, ProjectResponse, TaxonomyConfig, formatProjectId } from '../../services/api';
+import { ALLOWED_USER_ROLES } from '../../types';
 import { useQueryClient } from '@tanstack/react-query';
 
 const parseCsvList = (raw: string): string[] =>
@@ -533,11 +534,11 @@ export const Administration: React.FC = () => {
                     onChange={(e) => setRoleName(e.target.value)}
                     className="border border-qems-border rounded p-1.5 text-sm"
                   >
-                    <option value="Frontline Employee">Frontline Employee</option>
-                    <option value="QA Auditor">QA Auditor</option>
-                    <option value="QA Manager">QA Manager</option>
-                    <option value="Quality Governance">Quality Governance</option>
-                    <option value="System Administrator">System Administrator</option>
+                    {ALLOWED_USER_ROLES.map((role) => (
+                      <option key={role} value={role}>
+                        {role}
+                      </option>
+                    ))}
                   </select>
                   <button
                     onClick={handleAssignRole}

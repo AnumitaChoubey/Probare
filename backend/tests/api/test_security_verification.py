@@ -44,8 +44,8 @@ async def security_data(db_session):
     await db_session.flush()
     
     # Roles & Memberships
-    role_admin = Role(tenant_id=tenant_a.id, name="Admin")
-    role_admin_b = Role(tenant_id=tenant_b.id, name="Admin")
+    role_admin = Role(tenant_id=tenant_a.id, name="System Administrator")
+    role_admin_b = Role(tenant_id=tenant_b.id, name="System Administrator")
     db_session.add_all([role_admin, role_admin_b])
     await db_session.flush()
     
@@ -53,8 +53,8 @@ async def security_data(db_session):
     db_session.add(UserRole(user_id=user_b.id, role_id=role_admin.id))
     db_session.add(UserRole(user_id=user_c.id, role_id=role_admin_b.id))
     
-    db_session.add(ProjectMember(project_id=project_a.id, user_id=user_a.id, role="Admin"))
-    db_session.add(ProjectMember(project_id=project_b.id, user_id=user_b.id, role="Admin"))
+    db_session.add(ProjectMember(project_id=project_a.id, user_id=user_a.id, role="System Administrator"))
+    db_session.add(ProjectMember(project_id=project_b.id, user_id=user_b.id, role="System Administrator"))
     
     team = Team(tenant_id=tenant_a.id, name="Sec Team")
     db_session.add(team)
@@ -272,7 +272,7 @@ async def test_error_information_leak(security_data):
                 qems_user_id=user_a.id,
                 qems_tenant_id=security_data["tenant_a"].id,
                 qems_tenant_name="Tenant A",
-                roles=["Admin"],
+                roles=["System Administrator"],
                 permissions=["VIEW_QUALITY_EVENT", "EDIT_QUALITY_EVENT"],
                 accessible_projects=[security_data["project_a"].id]
             )

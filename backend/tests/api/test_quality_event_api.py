@@ -33,18 +33,18 @@ async def setup_api_data(db_session):
     db_session.add(other_user)
     await db_session.flush()
     
-    other_role = Role(tenant_id=other_tenant.id, name="Employee")
+    other_role = Role(tenant_id=other_tenant.id, name="Frontline Employee")
     db_session.add(other_role)
     await db_session.flush()
     db_session.add(UserRole(user_id=other_user.id, role_id=other_role.id))
     
     # Roles and Memberships
-    role = Role(tenant_id=tenant.id, name="Admin")
+    role = Role(tenant_id=tenant.id, name="System Administrator")
     db_session.add(role)
     await db_session.flush()
     
     user_role = UserRole(user_id=user.id, role_id=role.id)
-    project_member = ProjectMember(project_id=project.id, user_id=user.id, role="Admin")
+    project_member = ProjectMember(project_id=project.id, user_id=user.id, role="System Administrator")
     team = Team(tenant_id=tenant.id, name="API Team")
     db_session.add_all([user_role, project_member, team])
     

@@ -380,7 +380,7 @@ export const ErrorDetailWorkspace: React.FC = () => {
       title: newCapaTitle,
       description: newCapaMethod || 'Corrective action initiated from RCA findings.',
       owner: resolvedOwnerId,
-      ownerRole: matchedOwner?.project_role || 'Quality Reviewer',
+      ownerRole: matchedOwner?.project_role || 'QA Auditor',
       priority: event.severity,
       dueDate: newCapaDueDate,
       status: 'Not Started',
@@ -969,7 +969,7 @@ export const ErrorDetailWorkspace: React.FC = () => {
                             No Active Dispute on File
                           </h3>
                           <p className="text-[11px] text-qems-text-muted ">
-                            Frontline employees and Team Leads have a 24-hour SLA window to submit a
+                            Frontline Employees have a 24-hour SLA window to submit a
                             formal rebuttal.
                           </p>
                         </div>

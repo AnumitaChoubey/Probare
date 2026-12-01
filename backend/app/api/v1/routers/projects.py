@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 from app.core.database import get_db
+from app.core.roles import normalize_role
 from app.api.deps.auth import get_current_user, require_permissions
 from app.schemas.auth import AuthContext
 from app.models.core import Project, Tenant, ProjectMember, User, UserRole, Role
@@ -147,8 +148,7 @@ async def create_project(
     # Ensure they specify a tenant or fallback to their current tenant
     tenant_id = project_in.tenant_id or auth_context.qems_tenant_id
     
-    # We could restrict this to 'System Administrator' or specific roles
-    if "System Administrator" not in auth_context.roles and "Platform Admin" not in auth_context.roles:
+    if "System Administrator" not in auth_context.roles:
         raise HTTPException(status_code=403, detail="Not authorized to create projects")
 
     clean_name = (project_in.name or "").strip()
@@ -192,8 +192,8 @@ async def update_project(
     session: AsyncSession = Depends(get_db)
 ):
     """Update a project's name, description, or taxonomy configuration."""
-    if "System Administrator" not in auth_context.roles and "Platform Admin" not in auth_context.roles:
-        raise HTTPException(status_code=403, detail="Admin access required to edit projects")
+    if "System Administrator" not in auth_context.roles:
+        raise HTTPException(status_code=403, detail="System Administrator access required to edit projects")
 
     project_res = await session.execute(
         select(Project).filter_by(id=project_id, tenant_id=auth_context.qems_tenant_id)
@@ -271,7 +271,7 @@ async def get_project_users(
             "id": u.id,
             "name": u.name,
             "email": u.email,
-            "project_role": pm.role
+            "project_role": normalize_role(pm.role)
         })
         
     return users
@@ -283,8 +283,8 @@ async def delete_project(
     session: AsyncSession = Depends(get_db)
 ):
     """Delete a project."""
-    if "System Administrator" not in auth_context.roles and "Platform Admin" not in auth_context.roles:
-        raise HTTPException(status_code=403, detail="Admin access required to delete projects")
+    if "System Administrator" not in auth_context.roles:
+        raise HTTPException(status_code=403, detail="System Administrator access required to delete projects")
         
     project_res = await session.execute(select(Project).filter_by(id=project_id, tenant_id=auth_context.qems_tenant_id))
     project = project_res.scalars().first()

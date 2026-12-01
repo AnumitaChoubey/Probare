@@ -21,7 +21,7 @@ import {
   Sliders,
 } from 'lucide-react';
 import { useQEMS } from '../../context/QEMSContext';
-import { UserRole } from '../../types';
+import { UserRole, ALLOWED_USER_ROLES } from '../../types';
 import { UserButton } from '@clerk/clerk-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { projectsApi } from '../../services/api/projects';
@@ -73,12 +73,12 @@ export const Header: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const backendRoles: UserRole[] = (sessionData?.roles || ['Frontline Employee']) as UserRole[];
-  const allRoles: UserRole[] = [
-    'Frontline Employee', 'QA Auditor', 'Team Lead', 'QA Manager', 
-    'QA Reviewer', 'Quality Governance', 'Executive / Leadership', 'System Administrator'
-  ];
-  const roles = backendRoles.includes('System Administrator') ? allRoles : backendRoles;
+  const backendRoles: UserRole[] = (sessionData?.roles || ['Frontline Employee']).filter((r): r is UserRole =>
+    (ALLOWED_USER_ROLES as readonly string[]).includes(r)
+  );
+  const roles: UserRole[] = backendRoles.includes('System Administrator')
+    ? [...ALLOWED_USER_ROLES]
+    : (backendRoles.length > 0 ? backendRoles : ['Frontline Employee']);
   
   const queryClient = useQueryClient();
   const { data: projects = [] } = useQuery({
@@ -373,8 +373,8 @@ export const Header: React.FC = () => {
                 </div>
               </div>
               <p className="text-[11px] text-qems-text-muted ">
-                Use the Demo Role Switcher in the top-right to test Frontline Employee rebuttals,
-                QA Auditor arbitrations, Team Lead escalations, and Governance audits.
+                Use the Role Switcher in the top-right to test Frontline Employee rebuttals,
+                QA Auditor arbitrations, QA Manager reviews, and Quality Governance audits.
               </p>
             </div>
             <div className="pt-3 border-t border-qems-border-light flex justify-end">

@@ -29,7 +29,7 @@ async def setup_ai_test_data(db_session: AsyncSession):
     db_session.add(user)
     
     # Create Role
-    role = Role(name="Admin", tenant_id=tenant.id)
+    role = Role(name="System Administrator", tenant_id=tenant.id)
     db_session.add(role)
     await db_session.commit()
     
@@ -46,7 +46,7 @@ async def setup_ai_test_data(db_session: AsyncSession):
     await db_session.commit()
     
     db_session.add(UserRole(user_id=user.id, role_id=role.id))
-    db_session.add(ProjectMember(project_id=project.id, user_id=user.id, role="MEMBER"))
+    db_session.add(ProjectMember(project_id=project.id, user_id=user.id, role="System Administrator"))
     
     # Create Quality Event
     event = QualityEvent(
@@ -164,7 +164,7 @@ async def test_ai_production_mock_rejection(client: AsyncClient, setup_ai_test_d
             qems_tenant_id=data['tenant'].id,
             external_subject="test-sub",
             external_tenant_id="test-tenant",
-            roles=["Admin"],
+            roles=["System Administrator"],
             permissions=["EDIT_QUALITY_EVENT", "VIEW_QUALITY_EVENT"],
             accessible_projects=[data['project'].id]
         )

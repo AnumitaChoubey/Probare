@@ -45,10 +45,10 @@ async def security_data(db_session):
 
     # 5. Memberships & Roles
     db_session.add_all([
-        ProjectMember(project_id=p_a.id, user_id=u_emp1.id, role="Employee"),
-        ProjectMember(project_id=p_a.id, user_id=u_emp2.id, role="Employee"),
-        ProjectMember(project_id=p_a.id, user_id=u_qa.id, role="QA"),
-        ProjectMember(project_id=p_b.id, user_id=u_other.id, role="Employee"),
+        ProjectMember(project_id=p_a.id, user_id=u_emp1.id, role="Frontline Employee"),
+        ProjectMember(project_id=p_a.id, user_id=u_emp2.id, role="Frontline Employee"),
+        ProjectMember(project_id=p_a.id, user_id=u_qa.id, role="QA Auditor"),
+        ProjectMember(project_id=p_b.id, user_id=u_other.id, role="Frontline Employee"),
         UserRole(user_id=u_emp1.id, role_id=r_emp.id),
         UserRole(user_id=u_emp2.id, role_id=r_emp.id),
         UserRole(user_id=u_qa.id, role_id=r_qa.id)

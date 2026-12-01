@@ -253,8 +253,7 @@ def check_event_access(event: QualityEvent, auth_context: AuthContext) -> bool:
     if auth_context.qems_user_id in (event.employee_id, event.created_by_id, event.owner_id):
         return True
 
-    # NOTE: Team Lead logic currently relies on explicit owner/creator mapping 
-    # until a formal user-team membership model is implemented in the schema.
+    # Explicit owner/creator/employee check applies when user lacks broad review permissions.
     return False
 
 def authorize_quality_event_access(event: QualityEvent, auth_context: AuthContext) -> QualityEvent:

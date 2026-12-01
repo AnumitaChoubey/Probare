@@ -235,7 +235,6 @@ export const DisputeCenter: React.FC = () => {
 
               {/* QA Arbitration Action Box */}
               {(currentRole === 'QA Auditor' ||
-                currentRole === 'QA Reviewer' ||
                 currentRole === 'QA Manager' ||
                 currentRole === 'Quality Governance' ||
                 currentRole === 'System Administrator') && (

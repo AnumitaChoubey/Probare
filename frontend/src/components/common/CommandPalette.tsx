@@ -17,7 +17,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { useQEMS, NavSection } from '../../context/QEMSContext';
-import { UserRole } from '../../types';
+import { UserRole, ALLOWED_USER_ROLES } from '../../types';
 import { formatEventId } from '../../services/api/events';
 
 export const CommandPalette: React.FC = () => {
@@ -69,12 +69,10 @@ export const CommandPalette: React.FC = () => {
     { label: 'Quality Intelligence (Executive Analytics)', section: 'QUALITY INTELLIGENCE' as NavSection, icon: LineChart },
   ].filter((item) => item.label.toLowerCase().includes(query.toLowerCase()));
 
-  const quickRoles = [
-    { role: 'Frontline Employee' as UserRole, label: 'Switch to Frontline Employee (Sarah Williams)' },
-    { role: 'QA Auditor' as UserRole, label: 'Switch to QA Auditor (Michael Torres)' },
-    { role: 'Team Lead' as UserRole, label: 'Switch to Team Lead (Operations)' },
-    { role: 'QA Manager' as UserRole, label: 'Switch to QA Manager (Rachel Green)' },
-  ].filter((item) => item.label.toLowerCase().includes(query.toLowerCase()));
+  const quickRoles = ALLOWED_USER_ROLES.map((role) => ({
+    role: role as UserRole,
+    label: `Switch to ${role}`,
+  })).filter((item) => item.label.toLowerCase().includes(query.toLowerCase()));
 
   const quickThemes = [
     {

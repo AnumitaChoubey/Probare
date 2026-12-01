@@ -54,7 +54,7 @@ async def seed_data():
         # 3. Create Quality Events
         now = datetime.now(timezone.utc)
         
-        roles = ["Frontline Employee", "QA Auditor", "QA Reviewer", "QA Manager"]
+        roles = ["Frontline Employee", "QA Auditor", "QA Manager", "Quality Governance", "System Administrator"]
         statuses = ["Logged", "Under Review", "QA Review", "Corrective Action", "Effectiveness Review", "Closed"]
         teams = ["Payment Operations", "Claims Adjudication", "KYC & Identity", "Customer Support"]
         

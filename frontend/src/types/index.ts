@@ -1,13 +1,12 @@
-export type UserRole =
-  | 'Frontline Employee'
-  | 'QA Auditor'
-  | 'QA Reviewer'
-  | 'Team Lead'
-  | 'QA Manager'
-  | 'Quality Governance'
-  | 'Executive / Leadership'
-  | 'System Administrator'
-  | 'Administrator';
+export const ALLOWED_USER_ROLES = [
+  'Frontline Employee',
+  'QA Auditor',
+  'QA Manager',
+  'Quality Governance',
+  'System Administrator',
+] as const;
+
+export type UserRole = (typeof ALLOWED_USER_ROLES)[number];
 
 export type AppTheme = 'light' | 'dark';
 export type AppDensity = 'comfortable' | 'compact';

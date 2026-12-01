@@ -61,9 +61,7 @@ export function validateStateTransition(
     const canClose = [
       'QA Manager',
       'Quality Governance',
-      'Executive / Leadership',
       'System Administrator',
-      'Administrator',
     ].includes(actorRole);
 
     if (!canClose) {
@@ -78,11 +76,9 @@ export function validateStateTransition(
   if (targetStatus === 'Overturned') {
     const canOverturn = [
       'QA Auditor',
-      'QA Reviewer',
       'QA Manager',
       'Quality Governance',
       'System Administrator',
-      'Administrator',
     ].includes(actorRole);
 
     if (!canOverturn) {
@@ -99,14 +95,13 @@ export function validateStateTransition(
       'Quality Governance',
       'QA Manager',
       'System Administrator',
-      'Administrator',
     ].includes(actorRole);
 
     if (!canReopen) {
       return {
         valid: false,
         code: 'UNAUTHORIZED',
-        message: 'Only Quality Governance, QA Managers, or Administrators can reopen a closed quality record.',
+        message: 'Only Quality Governance, QA Managers, or System Administrators can reopen a closed quality record.',
       };
     }
   }

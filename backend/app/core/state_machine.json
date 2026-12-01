@@ -14,10 +14,10 @@
     "Escalated": ["Under Review", "QA Review", "Decision Recorded", "Corrective Action", "CAPA In Progress", "Closed"]
   },
   "roles": {
-    "Decision Recorded": ["Admin", "QA Manager", "QA Lead"],
-    "Effectiveness Review": ["Admin", "QA Manager", "Quality Director"],
-    "Reopen": ["Admin", "QA Manager", "Quality Director", "Investigator"],
-    "Escalated": ["Admin", "QA Manager", "QA Lead"]
+    "Decision Recorded": ["System Administrator", "QA Manager", "QA Auditor", "Quality Governance"],
+    "Effectiveness Review": ["System Administrator", "QA Manager", "Quality Governance"],
+    "Reopen": ["System Administrator", "QA Manager", "Quality Governance"],
+    "Escalated": ["System Administrator", "QA Manager", "QA Auditor", "Quality Governance"]
   }
 }
 

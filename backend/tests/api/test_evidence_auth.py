@@ -60,7 +60,7 @@ async def test_evidence_unauthorized_download_delete(client: AsyncClient, db_ses
         qems_tenant_id=data['tenant'].id,
         external_subject="test-sub",
         external_tenant_id="test-tenant",
-        roles=["Viewer"],
+        roles=["Frontline Employee"],
         permissions=["VIEW_QUALITY_EVENT"], # Only VIEW, not EDIT
         accessible_projects=[data['project'].id]
     )

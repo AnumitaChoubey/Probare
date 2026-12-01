@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from app.models.core import User, Tenant, ProjectMember, Role, UserRole, Project
 from app.schemas.auth import AuthContext
+from app.core.roles import ALLOWED_ROLE_SET
 import uuid
 
 class AuthService:
@@ -224,21 +225,21 @@ class AuthService:
             id=str(uuid.uuid4()),
             project_id=project.id,
             user_id=user.id,
-            role="Administrator"
+            role="System Administrator"
         )
         session.add(pm)
         await session.flush()
         
-        # Assign default Administrator role
+        # Assign default System Administrator role
         role_res = await session.execute(
-            select(Role).filter(Role.name == "Administrator", Role.tenant_id == tenant.id)
+            select(Role).filter(Role.name == "System Administrator", Role.tenant_id == tenant.id)
         )
         role = role_res.scalars().first()
         if not role:
             role = Role(
                 id=str(uuid.uuid4()),
                 tenant_id=tenant.id,
-                name="Administrator"
+                name="System Administrator"
             )
             session.add(role)
             await session.flush()
@@ -269,7 +270,7 @@ class AuthService:
             .join(UserRole, UserRole.role_id == Role.id)
             .filter(UserRole.user_id == user.id)
         )
-        roles = list(roles_res.scalars().all())
+        roles = [r for r in roles_res.scalars().all() if r in ALLOWED_ROLE_SET]
         
         # Fetch project memberships and roles in deterministic order
         projects_res = await session.execute(
@@ -282,7 +283,7 @@ class AuthService:
         
         # Add project roles to the global roles list so the UI knows they have them
         for pm in pms:
-            if pm.role not in roles:
+            if pm.role in ALLOWED_ROLE_SET and pm.role not in roles:
                 roles.append(pm.role)
         
         # Self-healing: if user has 0 project memberships, attach them to existing tenant project(s) or create Default Project
@@ -304,7 +305,6 @@ class AuthService:
 
             is_admin_user = (
                 "System Administrator" in roles
-                or "Administrator" in roles
                 or user.email in ["charanchandra1006@gmail.com", "charanchandra200623@gmail.com"]
             )
             assigned_role = "System Administrator" if is_admin_user else "Frontline Employee"
@@ -323,37 +323,35 @@ class AuthService:
             if assigned_role not in roles:
                 roles.append(assigned_role)
             await session.commit()
+
+        if not roles:
+            roles = ["Frontline Employee"]
         
-        # Provide an exact mapping from recognized Frontend roles to Backend permissions
-        # This acts as the Server-Authoritative source of truth, removing UI hardcodes.
+        # Map the 5 canonical QEMS roles to backend + frontend permissions
         permissions = ["VIEW_QUALITY_EVENT"]
         
-        # Determine broad read capabilities
-        if any(r in roles for r in ["QA Reviewer", "QA Manager", "Quality Governance", "Executive / Leadership", "System Administrator", "Administrator"]):
+        if any(r in roles for r in ["QA Auditor", "QA Manager", "Quality Governance", "System Administrator"]):
             permissions.append("VIEW_ALL_QUALITY_EVENTS")
             permissions.append("canViewAllTeams")
             
-        if any(r in roles for r in ["Admin", "Administrator", "System Administrator", "QA Manager"]):
+        if any(r in roles for r in ["System Administrator", "QA Manager"]):
             permissions.extend([
                 "CREATE_QUALITY_EVENT", "EDIT_QUALITY_EVENT", "REVIEW_QUALITY_EVENT",
                 "MAKE_DECISION", "PERFORM_EFFECTIVENESS_REVIEW", "MANAGE_USERS",
                 "MANAGE_PROJECT", "MANAGE_CONFIGURATION",
-                # Frontend mapped
                 "canCreateEvent", "canEditEvent", "canReviewRebuttal", "canEscalate", 
                 "canPerformRCA", "canCreateCAPA", "canReviewEffectiveness", "canCalibrate",
                 "canViewExecutiveAnalytics", "canExportAuditPackage", "canManageSettings"
             ])
-            if "System Administrator" in roles or "Administrator" in roles:
+            if "System Administrator" in roles:
                 permissions.append("canSubmitRebuttal")
                 
-        if "QA Auditor" in roles or "QA Reviewer" in roles:
+        if "QA Auditor" in roles:
             permissions.extend([
                 "CREATE_QUALITY_EVENT", "EDIT_QUALITY_EVENT", "REVIEW_QUALITY_EVENT",
                 "canCreateEvent", "canEditEvent", "canReviewRebuttal", "canEscalate",
-                "canPerformRCA", "canCreateCAPA", "canCalibrate", "canExportAuditPackage"
+                "canPerformRCA", "canCalibrate", "canExportAuditPackage"
             ])
-            if "QA Reviewer" in roles:
-                permissions.append("canReviewEffectiveness")
                 
         if "Quality Governance" in roles:
             permissions.extend([
@@ -362,22 +360,12 @@ class AuthService:
                 "canPerformRCA", "canCreateCAPA", "canReviewEffectiveness", "canCalibrate",
                 "canViewExecutiveAnalytics", "canExportAuditPackage", "canManageSettings"
             ])
-
-        if "Team Lead" in roles:
-            permissions.extend([
-                "CREATE_QUALITY_EVENT",
-                "canCreateEvent", "canSubmitRebuttal", "canEscalate", "canPerformRCA",
-                "canCreateCAPA", "canViewExecutiveAnalytics"
-            ])
             
-        if "Frontline Employee" in roles or "Employee" in roles:
+        if "Frontline Employee" in roles:
             permissions.extend([
                 "CREATE_QUALITY_EVENT", "SUBMIT_REBUTTAL", "PERFORM_RCA", "MANAGE_CORRECTIVE_ACTION",
                 "canSubmitRebuttal"
             ])
-            
-        if "Executive / Leadership" in roles:
-            permissions.extend(["canViewExecutiveAnalytics", "canExportAuditPackage"])
         
         return AuthContext(
             qems_user_id=user.id,

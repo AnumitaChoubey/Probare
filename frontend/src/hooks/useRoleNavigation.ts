@@ -57,17 +57,7 @@ export const useRoleNavigation = (role: UserRole): NavItemDef[] => {
         allItems.rca,
         allItems.calibration,
       ];
-    case 'Team Lead':
-      return [
-        allItems.command,
-        allItems.myWork,
-        allItems.events,
-        allItems.disputes,
-        allItems.capa,
-        allItems.intelligence,
-      ];
     case 'QA Manager':
-    case 'QA Reviewer':
       return [
         allItems.command,
         allItems.myWork,
@@ -89,14 +79,7 @@ export const useRoleNavigation = (role: UserRole): NavItemDef[] => {
         allItems.intelligence,
         allItems.reports,
       ];
-    case 'Executive / Leadership':
-      return [
-        allItems.command,
-        allItems.intelligence,
-        allItems.reports,
-      ];
     case 'System Administrator':
-    case 'Administrator':
       return Object.values(allItems);
     default:
       return [allItems.myWork, allItems.events];

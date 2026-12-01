@@ -415,8 +415,8 @@ async def delete_calibration(
     db: AsyncSession = Depends(get_db),
 ):
     """Delete a calibration session."""
-    if "System Administrator" not in auth.roles and "Platform Admin" not in auth.roles and "QA Manager" not in auth.roles:
-        raise HTTPException(status_code=403, detail="Admin or QA Manager role required to delete sessions")
+    if "System Administrator" not in auth.roles and "QA Manager" not in auth.roles:
+        raise HTTPException(status_code=403, detail="System Administrator or QA Manager role required to delete sessions")
 
     sess = (
         await db.execute(

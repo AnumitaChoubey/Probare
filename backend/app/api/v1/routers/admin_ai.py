@@ -83,8 +83,8 @@ class AIInvocationLogResponse(BaseModel):
 # Helper: require admin role
 # ---------------------------------------------------------------------------
 def _require_admin(auth: AuthContext):
-    if "System Administrator" not in auth.roles and "Platform Admin" not in auth.roles:
-        raise HTTPException(status_code=403, detail="Admin access required")
+    if "System Administrator" not in auth.roles:
+        raise HTTPException(status_code=403, detail="System Administrator access required")
 
 
 # ---------------------------------------------------------------------------

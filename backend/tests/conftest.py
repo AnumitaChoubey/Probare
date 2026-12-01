@@ -104,7 +104,7 @@ async def setup_ai_test_data(db_session: AsyncSession):
     user = User(email=f"ai_test_{suffix}@example.com", name="AI User", tenant_id=tenant.id, entra_id_sub=f"ai_test_sub_{suffix}")
     db_session.add(user)
     
-    role = Role(name="Admin", tenant_id=tenant.id)
+    role = Role(name="System Administrator", tenant_id=tenant.id)
     db_session.add(role)
     await db_session.commit()
     
@@ -121,7 +121,7 @@ async def setup_ai_test_data(db_session: AsyncSession):
     await db_session.commit()
     
     db_session.add(UserRole(user_id=user.id, role_id=role.id))
-    db_session.add(ProjectMember(project_id=project.id, user_id=user.id, role="MEMBER"))
+    db_session.add(ProjectMember(project_id=project.id, user_id=user.id, role="System Administrator"))
     
     event = QualityEvent(
         event_number=f"QE-EV-AI-{suffix}",

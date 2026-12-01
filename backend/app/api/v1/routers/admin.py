@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from app.core.database import get_db
+from app.core.roles import ALLOWED_ROLES, ALLOWED_ROLE_SET
 from app.api.deps.auth import get_current_user, require_permissions
 from app.schemas.auth import AuthContext
 from app.models.core import User, ProjectMember, Project
@@ -47,6 +48,12 @@ async def assign_user_role(
     session: AsyncSession = Depends(get_db)
 ):
     """Assign a role to a user in a specific project."""
+    if req.role not in ALLOWED_ROLE_SET:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid role '{req.role}'. Allowed roles: {', '.join(ALLOWED_ROLES)}",
+        )
+
     # Verify project exists and belongs to tenant
     proj_res = await session.execute(select(Project).filter_by(id=req.project_id, tenant_id=auth_context.qems_tenant_id))
     project = proj_res.scalars().first()

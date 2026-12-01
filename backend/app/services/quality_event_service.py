@@ -265,7 +265,7 @@ class QualityEventService:
                 qa_resp = None
                 if reb_obj.qa_decision or dec_obj:
                     qa_resp = {
-                        "assessedBy": users_map.get(reb_obj.qa_assessed_by_id or (dec_obj.decided_by_id if dec_obj else ""), "QA Reviewer"),
+                        "assessedBy": users_map.get(reb_obj.qa_assessed_by_id or (dec_obj.decided_by_id if dec_obj else ""), "QA Auditor"),
                         "assessedAt": (reb_obj.updated_at or reb_obj.created_at).isoformat() if (reb_obj.updated_at or reb_obj.created_at) else "",
                         "decision": reb_obj.qa_decision or (dec_obj.outcome if dec_obj else ""),
                         "assessmentRationale": reb_obj.qa_rationale or (dec_obj.rationale if dec_obj else ""),
