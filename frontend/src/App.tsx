@@ -13,6 +13,7 @@ import { DisputeCenter } from './components/disputes/DisputeCenter';
 import { CalibrationCenter } from './components/calibration/CalibrationCenter';
 import { QualityIntelligence } from './components/analytics/QualityIntelligence';
 import { MyWork } from './components/work/MyWork';
+import { RootCauseHub } from './components/rca/RootCauseHub';
 import { CorrectiveActionsHub } from './components/capa/CorrectiveActionsHub';
 import { EvidenceGallery } from './components/evidence/EvidenceGallery';
 import { ReportsAudits } from './components/reports/ReportsAudits';
@@ -96,13 +97,7 @@ const AppContent: React.FC = () => {
         return <EvidenceGallery />;
 
       case 'ROOT CAUSE':
-        return selectedEventId ? (
-          <ErrorDetailWorkspace />
-        ) : (
-          <div className="p-6">
-            <QualityEventsTable />
-          </div>
-        );
+        return <RootCauseHub />;
 
       case 'CORRECTIVE ACTIONS':
         return <CorrectiveActionsHub />;
