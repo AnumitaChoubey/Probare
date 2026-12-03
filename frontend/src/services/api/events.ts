@@ -19,6 +19,7 @@ function mapEventFromApi(e: any): QualityEvent {
     eventNumber: e.event_number || (e.id ? `QE-${String(e.id).slice(0, 5).toUpperCase()}` : undefined),
     title: e.title || '(Untitled)',
     date: e.created_at ? new Date(e.created_at).toLocaleString() : '',
+    createdAtIso: e.created_at || undefined,
     employee: e.employee_name || e.employee_id || 'Unknown',
     employeeId: e.employee_id || '',
     team: e.team_name || e.team_id || 'Unknown Team',
