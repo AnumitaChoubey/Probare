@@ -19,3 +19,4 @@ aioboto3>=12.3.0
 python-multipart>=0.0.9
 python-magic>=0.4.27
 apscheduler>=3.10.4
+pypdf>=4.2.0
