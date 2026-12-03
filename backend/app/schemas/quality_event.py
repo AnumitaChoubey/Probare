@@ -82,3 +82,22 @@ class QualityEventTransition(BaseModel):
     target_state: str
     expected_version: int
     reason: Optional[str] = None
+
+
+class NLSearchRequest(BaseModel):
+    query: str = Field(..., min_length=2, max_length=500)
+    limit: int = Field(50, ge=1, le=100)
+
+
+class NLSearchItemResponse(QualityEventResponse):
+    relevance_score: Optional[int] = None
+    matched_terms: List[str] = Field(default_factory=list)
+
+
+class NLSearchResponse(BaseModel):
+    query: str
+    interpreted_filters: Dict[str, Any]
+    interpretation_summary: str
+    used_ai: bool
+    total_matches: int
+    items: List[NLSearchItemResponse]

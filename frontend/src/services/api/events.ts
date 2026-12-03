@@ -1,6 +1,35 @@
 import { apiClient, ensureActiveProjectId } from './client';
 import { QualityEvent, QualityStatus } from '../../types';
 
+export interface NLInterpretedFilters {
+  status?: string | null;
+  severity?: string | null;
+  process_area?: string | null;
+  sop_id?: string | null;
+  sla_status?: string | null;
+  team?: string | null;
+  owner?: string | null;
+  employee?: string | null;
+  date_from?: string | null;
+  date_to?: string | null;
+  keywords?: string[];
+  interpretation_summary?: string;
+}
+
+export interface NLSearchItem extends QualityEvent {
+  relevanceScore?: number;
+  matchedTerms?: string[];
+}
+
+export interface NLSearchResult {
+  query: string;
+  interpretedFilters: NLInterpretedFilters;
+  interpretationSummary: string;
+  usedAi: boolean;
+  totalMatches: number;
+  items: NLSearchItem[];
+}
+
 export const formatEventId = (ev?: { id?: string; eventNumber?: string } | null): string => {
   if (!ev) return '';
   if (ev.eventNumber) return ev.eventNumber;
@@ -130,5 +159,27 @@ export const eventsApi = {
       reason: 'Status transition from UI'
     });
     return mapEventFromApi(response.data);
+  },
+
+  nlSearch: async (query: string, limit: number = 50): Promise<NLSearchResult> => {
+    const projectId = await ensureActiveProjectId();
+    const response = await apiClient.post(`/projects/${projectId}/quality-events/nl-search`, {
+      query,
+      limit,
+    });
+    const data = response.data || {};
+    const items: NLSearchItem[] = (Array.isArray(data.items) ? data.items : []).map((raw: any) => ({
+      ...mapEventFromApi(raw),
+      relevanceScore: typeof raw.relevance_score === 'number' ? raw.relevance_score : undefined,
+      matchedTerms: Array.isArray(raw.matched_terms) ? raw.matched_terms : [],
+    }));
+    return {
+      query: data.query || query,
+      interpretedFilters: data.interpreted_filters || {},
+      interpretationSummary: data.interpretation_summary || '',
+      usedAi: Boolean(data.used_ai),
+      totalMatches: typeof data.total_matches === 'number' ? data.total_matches : items.length,
+      items,
+    };
   },
 };

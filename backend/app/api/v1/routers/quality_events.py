@@ -11,7 +11,9 @@ from app.schemas.quality_event import (
     QualityEventUpdate, 
     QualityEventResponse, 
     QualityEventList, 
-    QualityEventTransition
+    QualityEventTransition,
+    NLSearchRequest,
+    NLSearchResponse,
 )
 from app.services.quality_event_service import QualityEventService
 from app.services.workflow_service import WorkflowService
@@ -226,6 +228,90 @@ async def list_quality_events(
         page=(skip // limit) + 1,
         size=len(enriched_items),
         next_cursor=next_cursor
+    )
+
+
+@router.post(
+    "/{project_id}/quality-events/nl-search",
+    response_model=NLSearchResponse,
+    dependencies=[Depends(require_permissions(["VIEW_QUALITY_EVENT"]))]
+)
+async def natural_language_search_quality_events(
+    search_in: NLSearchRequest,
+    project_id: str = Path(...),
+    auth_context: AuthContext = Depends(require_project_access),
+    session: AsyncSession = Depends(get_db),
+    workflow_service: WorkflowService = Depends(get_workflow_service),
+):
+    """
+    Interpret a plain-English query into structured criteria + keyword relevance ranking,
+    strictly scoped to the current project and the caller's RBAC data scope.
+    """
+    from sqlalchemy.future import select
+    from app.models.core import Project
+    from app.core.config import settings
+    from app.services.nl_search_service import interpret_nl_search, rank_and_filter_events
+
+    events, _, _ = await workflow_service.event_service.list_events(
+        session=session,
+        tenant_id=auth_context.qems_tenant_id,
+        project_id=project_id,
+        filters={"user_id": auth_context.qems_user_id},
+        skip=0,
+        limit=100,
+        auth_context=auth_context,
+    )
+    enriched_items = await workflow_service.event_service.enrich_events(session, events)
+
+    proj_res = await session.execute(select(Project).filter_by(id=project_id, tenant_id=auth_context.qems_tenant_id))
+    project = proj_res.scalars().first()
+    tax = (project.taxonomy_config if project and isinstance(project.taxonomy_config, dict) else {})
+
+    process_areas = sorted({
+        *(tax.get("processes", {}).keys() if isinstance(tax.get("processes"), dict) else []),
+        *(e.get("process_id") for e in enriched_items if e.get("process_id")),
+    })
+    sops = sorted({
+        *(
+            p.get("defaultSop", {}).get("id")
+            for p in (tax.get("processes", {}).values() if isinstance(tax.get("processes"), dict) else [])
+            if isinstance(p, dict) and isinstance(p.get("defaultSop"), dict) and p.get("defaultSop", {}).get("id")
+        ),
+        *(e.get("sop_id") for e in enriched_items if e.get("sop_id")),
+    })
+    teams = sorted({
+        *(tax.get("teams", []) if isinstance(tax.get("teams"), list) else []),
+        *(e.get("team_name") for e in enriched_items if e.get("team_name")),
+    })
+
+    provider = None
+    if getattr(settings, "AI_PROVIDER", "mock").lower() == "gemini" and getattr(settings, "AI_API_KEY", None):
+        from app.integrations.ai.gemini_provider import GeminiProvider
+        provider = GeminiProvider()
+
+    parsed, used_ai = await interpret_nl_search(
+        session=session,
+        tenant_id=auth_context.qems_tenant_id,
+        user_id=auth_context.qems_user_id,
+        query=search_in.query,
+        process_areas=process_areas,
+        sops=sops,
+        teams=teams,
+        provider_instance=provider,
+    )
+    if used_ai:
+        await session.commit()
+
+    ranked = rank_and_filter_events(enriched_items, parsed, raw_query=search_in.query)
+    limited = ranked[: search_in.limit]
+
+    return NLSearchResponse(
+        query=search_in.query,
+        interpreted_filters=parsed,
+        interpretation_summary=parsed.get("interpretation_summary", ""),
+        used_ai=used_ai,
+        total_matches=len(ranked),
+        items=limited,
     )
 
 @router.get(
