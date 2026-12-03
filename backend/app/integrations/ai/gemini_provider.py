@@ -96,6 +96,26 @@ PROMPT_TEMPLATES: dict = {
         "\"draft_narrative\": \"...\", "
         "\"confidence\": \"HIGH|MEDIUM|LOW\", \"rationale\": \"...\"}}"
     ),
+    "nl_search_parse": (
+        "You are a QEMS query parser. Convert the user's plain-English search query into structured search filters.\n\n"
+        "Today (UTC): {today}\n"
+        "User Query: {query}\n"
+        "Valid Statuses: {statuses}\n"
+        "Valid Severities: CRITICAL, HIGH, MEDIUM, LOW\n"
+        "Valid Process Areas: {process_areas}\n"
+        "Valid SOP IDs: {sops}\n"
+        "Valid Teams: {teams}\n"
+        "Valid SLA States: On Track, Warning, At Risk, Breached, Escalated\n\n"
+        "Rules:\n"
+        "- Only pick values from the Valid lists above when they clearly match the query, else null.\n"
+        "- Convert relative dates (e.g., 'last 7 days', 'yesterday', 'this month') into YYYY-MM-DD using Today.\n"
+        "- Put remaining descriptive search words into 'keywords' (lowercase).\n"
+        "- Provide a concise 1-sentence 'interpretation_summary'.\n\n"
+        "Return JSON: {{\"status\": null, \"severity\": null, \"process_area\": null, "
+        "\"sop_id\": null, \"sla_status\": null, \"team\": null, \"owner\": null, "
+        "\"employee\": null, \"date_from\": null, \"date_to\": null, "
+        "\"keywords\": [\"...\"], \"interpretation_summary\": \"...\"}}"
+    ),
 }
 
 # Gemini 1.5 Flash approximate pricing per 1K tokens

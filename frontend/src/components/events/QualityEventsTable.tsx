@@ -15,11 +15,13 @@ import {
   SlidersHorizontal,
   X,
   Calendar,
+  Sparkles,
+  Loader2,
 } from 'lucide-react';
 import { useQEMS } from '../../context/QEMSContext';
 import { StatusBadge, SeverityBadge, SLABadge } from '../common/StatusBadge';
 import { QualityEvent } from '../../types';
-import { formatEventId } from '../../services/api/events';
+import { eventsApi, formatEventId, NLSearchResult, NLSearchItem } from '../../services/api/events';
 import {
   QualityEventFilters,
   DEFAULT_EVENT_FILTERS,
@@ -56,6 +58,11 @@ export const QualityEventsTable: React.FC = () => {
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
   const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(true);
+
+  // Natural-Language Search State
+  const [nlQuery, setNlQuery] = useState<string>('');
+  const [nlLoading, setNlLoading] = useState<boolean>(false);
+  const [nlResult, setNlResult] = useState<NLSearchResult | null>(null);
 
   const processAreaOptions = useMemo(() => {
     const set = new Set<string>(Object.keys(taxonomy?.processes || {}));
@@ -179,10 +186,15 @@ export const QualityEventsTable: React.FC = () => {
 
   // Filtered & Sorted Events
   const filteredEvents = useMemo(() => {
-    return filterQualityEvents(events, currentFilters, formatEventId);
-  }, [events, currentFilters]);
+    const sourceEvents: QualityEvent[] = nlResult ? nlResult.items : events;
+    return filterQualityEvents(sourceEvents, currentFilters, formatEventId);
+  }, [events, nlResult, currentFilters]);
 
   const sortedEvents = useMemo(() => {
+    // Preserve backend AI relevance ordering when NL search is active and using default date sort
+    if (nlResult && sortField === 'date' && sortDirection === 'desc') {
+      return filteredEvents;
+    }
     return [...filteredEvents].sort((a, b) => {
       let aVal = a[sortField];
       let bVal = b[sortField];
@@ -304,7 +316,63 @@ export const QualityEventsTable: React.FC = () => {
     setDateFrom(DEFAULT_EVENT_FILTERS.dateFrom);
     setDateTo(DEFAULT_EVENT_FILTERS.dateTo);
     setSearchQuery('');
+    setNlQuery('');
+    setNlResult(null);
     setCurrentPage(1);
+  };
+
+  const handleRunNlSearch = async (queryOverride?: string) => {
+    const q = (queryOverride ?? nlQuery).trim();
+    if (q.length < 2) {
+      addToast({
+        type: 'warning',
+        title: 'Enter a Search Query',
+        description: 'Describe the error or scenario in plain English (at least 2 characters).',
+      });
+      return;
+    }
+    if (queryOverride !== undefined) {
+      setNlQuery(queryOverride);
+    }
+    setNlLoading(true);
+    try {
+      const result = await eventsApi.nlSearch(q);
+      setNlResult(result);
+      setCurrentPage(1);
+    } catch (err: any) {
+      addToast({
+        type: 'error',
+        title: 'Natural-Language Search Failed',
+        description: err?.response?.data?.detail || err?.message || 'Unable to execute AI search.',
+      });
+    } finally {
+      setNlLoading(false);
+    }
+  };
+
+  const handleClearNlSearch = () => {
+    setNlQuery('');
+    setNlResult(null);
+    setCurrentPage(1);
+  };
+
+  const handleApplyNlToDropdowns = () => {
+    if (!nlResult?.interpretedFilters) return;
+    const f = nlResult.interpretedFilters;
+    setSelectedStatus(f.status || 'ALL');
+    setSelectedProcessArea(f.process_area || 'ALL');
+    setSelectedSopId(f.sop_id || 'ALL');
+    setSelectedSeverity(f.severity || 'ALL');
+    setSelectedSLA(f.sla_status || 'ALL');
+    setSelectedTeam(f.team || 'ALL');
+    setDateFrom(f.date_from || '');
+    setDateTo(f.date_to || '');
+    setNlResult(null);
+    addToast({
+      type: 'info',
+      title: 'Synced to Multi-Criteria Filters',
+      description: 'You can now refine each dropdown directly.',
+    });
   };
 
   const activeFilterPills = useMemo(() => {
@@ -457,6 +525,101 @@ export const QualityEventsTable: React.FC = () => {
               <span>Export CSV</span>
             </button>
           </div>
+        </div>
+
+        {/* Conversational Natural-Language Error Search */}
+        <div className="pt-3 border-t border-qems-border-light space-y-2 text-xs">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleRunNlSearch();
+            }}
+            className="flex flex-col sm:flex-row gap-2"
+          >
+            <div className="relative flex-1">
+              <Sparkles className="w-3.5 h-3.5 text-qems-brand-dark absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={nlQuery}
+                onChange={(e) => setNlQuery(e.target.value)}
+                placeholder="Natural-language search: e.g. 'high severity payment verification errors from last 7 days pending rebuttal'..."
+                className="w-full pl-8 pr-8 py-1.5 bg-qems-bg-surface border border-qems-border rounded-md text-xs text-qems-text-primary placeholder:text-qems-text-disabled focus:outline-none focus:bg-qems-bg-white focus:border-qems-brand"
+              />
+              {nlQuery && (
+                <button
+                  type="button"
+                  onClick={handleClearNlSearch}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-qems-text-disabled hover:text-qems-text-primary"
+                  aria-label="Clear natural-language query"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={nlLoading}
+              className="px-3 py-1.5 bg-qems-brand hover:bg-qems-brand-dark disabled:opacity-60 text-white rounded-md text-xs font-semibold flex items-center justify-center space-x-1.5 transition shrink-0"
+            >
+              {nlLoading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              <span>{nlLoading ? 'Searching...' : 'Ask AI Search'}</span>
+            </button>
+          </form>
+
+          {!nlResult ? (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-qems-text-muted">
+              <span className="font-medium text-qems-text-disabled">Try:</span>
+              {[
+                'critical errors from last 7 days',
+                'rebuttal pending payment verification',
+                'breached SLA missing secondary auth',
+              ].map((sample) => (
+                <button
+                  key={sample}
+                  type="button"
+                  onClick={() => handleRunNlSearch(sample)}
+                  className="px-2 py-0.5 rounded bg-qems-bg-surface hover:bg-qems-bg-secondary border border-qems-border-light text-[11px] text-qems-text-secondary transition"
+                >
+                  “{sample}”
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md bg-qems-brand-light/40 border border-qems-brand/30">
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="px-1.5 py-0.5 rounded bg-qems-brand text-white font-semibold text-[10px]">
+                  {nlResult.usedAi ? 'AI Interpreted' : 'Smart Parser'}
+                </span>
+                <span className="font-medium text-qems-text-primary">
+                  {nlResult.interpretationSummary}
+                </span>
+                <span className="text-qems-text-muted font-mono">
+                  ({nlResult.totalMatches} match{nlResult.totalMatches === 1 ? '' : 'es'})
+                </span>
+              </div>
+              <div className="flex items-center space-x-2 text-[11px]">
+                <button
+                  type="button"
+                  onClick={handleApplyNlToDropdowns}
+                  className="px-2 py-0.5 rounded border border-qems-brand/40 bg-qems-bg-white text-qems-brand-dark hover:bg-qems-brand-light font-medium transition"
+                >
+                  Sync to Filters
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearNlSearch}
+                  className="text-qems-danger hover:underline font-medium"
+                >
+                  Clear AI Search
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Multi-Criteria Filter Panel */}
@@ -891,6 +1054,11 @@ export const QualityEventsTable: React.FC = () => {
                           {isHeroCase && (
                             <span className="ml-1.5 px-1 py-0.2 bg-qems-brand text-white text-[9px] font-sans font-bold rounded">
                               HERO
+                            </span>
+                          )}
+                          {nlResult && typeof (ev as NLSearchItem).relevanceScore === 'number' && (
+                            <span className="ml-1.5 px-1.5 py-0.5 bg-emerald-100 text-emerald-800 text-[9px] font-sans font-semibold rounded">
+                              {(ev as NLSearchItem).relevanceScore}% match
                             </span>
                           )}
                         </td>
