@@ -177,7 +177,7 @@ def chunk_extracted_pages(
         for line in lines:
             heading = _looks_like_heading(line)
             if heading:
-                if len(buffer_words) >= 60:
+                if len(buffer_words) >= 8:
                     _flush_buffer()
                     buffer_words = []
                 current_section = heading[:250]
