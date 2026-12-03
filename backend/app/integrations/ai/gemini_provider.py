@@ -116,6 +116,25 @@ PROMPT_TEMPLATES: dict = {
         "\"employee\": null, \"date_from\": null, \"date_to\": null, "
         "\"keywords\": [\"...\"], \"interpretation_summary\": \"...\"}}"
     ),
+    "rag_grounded_advisor": (
+        "You are Probare's Requirement-Grounded Quality RCA & CAPA Advisor. "
+        "Analyze the Quality Event using ONLY the retrieved project SOP/policy clauses below (do not invent policy rules).\n\n"
+        "Quality Event:\n{event_context}\n\n"
+        "Retrieved Policy Clauses:\n{retrieved_clauses}\n\n"
+        "Focus Question (optional): {custom_question}\n\n"
+        "Tasks:\n"
+        "1. Identify concise 'probable_root_causes' grounded in the policy clauses (each 1-2 short sentences).\n"
+        "2. Draft 3-5 concise 'recommended_five_whys' steps and the best 'fishbone_category' "
+        "(Process|People|System|Policy|SOP Ambiguity|Training Gap).\n"
+        "3. Propose 2-3 immediate 'corrective_actions' (CAPA items with 'title', 'type': 'Corrective'|'Preventive', 'verification_method').\n"
+        "4. Propose 2-3 systemic 'preventive_solutions' to stop recurrence.\n"
+        "5. Provide 'policy_gap_notes' (1-2 sentences referencing exact SOP/clause citations).\n\n"
+        "Return JSON: {{\"summary\": \"...\", \"probable_root_causes\": [\"...\"], "
+        "\"fishbone_category\": \"...\", \"recommended_five_whys\": [\"...\"], "
+        "\"corrective_actions\": [{{\"title\": \"...\", \"type\": \"Corrective\", \"verification_method\": \"...\"}}], "
+        "\"preventive_solutions\": [\"...\"], \"policy_gap_notes\": \"...\", "
+        "\"confidence\": \"HIGH|MEDIUM|LOW\"}}"
+    ),
 }
 
 # Gemini 1.5 Flash approximate pricing per 1K tokens
