@@ -41,6 +41,17 @@ class Settings(BaseSettings):
 
     AI_PROVIDER: str = "gemini"
     AI_API_KEY: str | None = None
+
+    # Email Delivery (Resend HTTPS API and/or SMTP e.g. Gmail App Password)
+    RESEND_API_KEY: str | None = None
+    EMAIL_FROM: str | None = None
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = 587
+    SMTP_USER: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_USE_TLS: bool = True
+    SMTP_USE_SSL: bool = False
+    FRONTEND_APP_URL: str = "https://probare-website.vercel.app"
     
     MS_GRAPH_PROVIDER: str = "mock"
     MS_GRAPH_WEBHOOK_SECRET: str | None = None

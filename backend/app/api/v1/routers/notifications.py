@@ -36,9 +36,11 @@ async def list_notifications(
     
     responses = []
     for n in notifs:
-        # Generate friendly timestamp (in UI they expect a string like "2 hours ago" or just the date string)
-        # We'll just return ISO and let UI format, or format simply
-        dt_str = n.created_at.strftime("%b %d, %I:%M %p") if n.created_at else "Just now"
+        if n.created_at:
+            dt = n.created_at
+            dt_str = dt.isoformat() if dt.tzinfo else f"{dt.isoformat()}Z"
+        else:
+            dt_str = ""
         
         responses.append(NotificationResponse(
             id=n.id,

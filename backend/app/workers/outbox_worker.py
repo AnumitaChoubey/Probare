@@ -69,13 +69,26 @@ class OutboxWorker:
                         metadata=payload
                     )
                 elif event.event_type == "SEND_EMAIL":
-                    # Placeholder recipient email logic
-                    recipient_email = f"{payload.get('user_id')}@example.com"
-                    success = await self.ms_graph_adapter.send_outlook_email(
-                        recipient_email=recipient_email,
-                        subject=payload.get("title", ""),
-                        body=payload.get("body", "")
+                    from app.models.core import User
+                    from app.services.email_service import EmailService
+
+                    recipient_email = (payload.get("recipient_email") or "").strip()
+                    if not recipient_email and payload.get("user_id"):
+                        user_obj = (
+                            await session.execute(select(User).filter_by(id=payload.get("user_id")))
+                        ).scalars().first()
+                        if user_obj:
+                            recipient_email = (user_obj.email or "").strip()
+
+                    subject = payload.get("title") or payload.get("subject") or "Probare QEMS Notification"
+                    body_text = payload.get("body", "")
+                    sent, provider = await EmailService.send_email(
+                        to_email=recipient_email,
+                        subject=subject,
+                        html_body=payload.get("html_body") or f"<p>{body_text}</p>",
+                        text_body=body_text,
                     )
+                    success = sent or provider in ("skipped_synthetic_email", "unconfigured")
                 else:
                     logger.warning(f"Unknown outbox event type: {event.event_type}")
                     success = True # Auto-complete unknown events or fail them

@@ -42,8 +42,8 @@ export const NewErrorModal: React.FC = () => {
   const availableSops = Object.values(taxonomy?.processes || {}).map((p: any) => p.defaultSop).filter(Boolean);
   const initialSop = availableSops.length > 0 ? (availableSops[0] as any).id : 'SOP-GEN-001';
   
-  // Form states
-  const [employee, setEmployee] = useState(employeesList[0]?.name || 'Unassigned');
+  // Form states — track exact user UUID when selecting a project user
+  const [employee, setEmployee] = useState(employeesList[0]?.id || 'Unassigned');
   const [team, setTeam] = useState(teamsList[0] || 'Default Team');
   const [processArea, setProcessArea] = useState(processKeys[0] || 'General');
   const [sopId, setSopId] = useState(initialSop);
@@ -75,7 +75,7 @@ export const NewErrorModal: React.FC = () => {
   // Sync defaults once taxonomy/projectUsers load asynchronously
   useEffect(() => {
     if ((!employee || employee === 'Unassigned' || employee === 'No users found') && projectUsers?.length > 0) {
-      setEmployee(projectUsers[0].name);
+      setEmployee(projectUsers[0].id);
     }
     if (!team && teamsList.length > 0) {
       setTeam(teamsList[0]);
@@ -328,7 +328,7 @@ export const NewErrorModal: React.FC = () => {
 
     setErrors({});
     setIsSubmitting(true);
-    const empObj = employeesList.find((e: any) => e.name === employee);
+    const empObj = employeesList.find((e: any) => e.id === employee || e.name === employee);
     const availableSops = Object.values(taxonomy?.processes || {}).map((p: any) => p.defaultSop).filter(Boolean);
     const sopObj = availableSops.find((s: any) => s.id === sopId);
 
@@ -336,8 +336,8 @@ export const NewErrorModal: React.FC = () => {
       const newEv = await addQualityEvent({
         title,
         description,
-        employee: employee === 'Other' ? otherEmployee : employee,
-        employeeId: empObj?.id || 'EMP-101',
+        employee: empObj ? empObj.name : (employee === 'Other' ? otherEmployee : employee),
+        employeeId: empObj?.id || 'UNASSIGNED',
         team: team || teamsList[0] || 'Default Team',
         teamId: team || teamsList[0] || 'Default Team',
         processArea: processArea === 'Other' ? otherProcessArea : (processArea || 'General'),
@@ -475,7 +475,7 @@ export const NewErrorModal: React.FC = () => {
                 className="w-full px-2.5 py-1.5 bg-qems-bg-surface border border-qems-border rounded text-qems-text-primary "
               >
                 {employeesList.map((emp) => (
-                  <option key={emp.id || emp.name} value={emp.name}>
+                  <option key={emp.id} value={emp.id}>
                     {emp.name} ({emp.project_role})
                   </option>
                 ))}

@@ -27,6 +27,17 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { projectsApi } from '../../services/api/projects';
 import { setActiveProjectId } from '../../services/api/client';
 
+const formatNotificationTime = (raw: string): string => {
+  if (!raw) return 'Just now';
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return raw;
+  const diffSec = Math.max(0, Math.floor((Date.now() - parsed.getTime()) / 1000));
+  if (diffSec < 60) return 'Just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return parsed.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+
 export const Header: React.FC = () => {
   const {
     currentRole,
@@ -193,7 +204,13 @@ export const Header: React.FC = () => {
         {/* Notification Center */}
         <div className="relative" ref={notifRef}>
           <button
-            onClick={() => setIsNotifOpen(!isNotifOpen)}
+            onClick={() => {
+              const nextOpen = !isNotifOpen;
+              setIsNotifOpen(nextOpen);
+              if (nextOpen) {
+                queryClient.invalidateQueries({ queryKey: ['notifications'] });
+              }
+            }}
             className="h-8 w-8 relative flex items-center justify-center rounded-md border border-qems-border text-qems-text-muted hover:text-qems-text-primary :text-white hover:bg-qems-bg-surface :bg-slate-800 transition"
             title="Notifications"
           >
@@ -236,9 +253,11 @@ export const Header: React.FC = () => {
                     <div
                       key={notif.id}
                       onClick={() => {
-                        markNotificationRead(notif.id);
-                        // Validate linkId format before using it to navigate
+                        if (!notif.read) {
+                          markNotificationRead(notif.id);
+                        }
                         if (notif.linkId && /^[A-Z0-9\-_]{6,60}$/i.test(notif.linkId)) {
+                          queryClient.invalidateQueries({ queryKey: ['events'] });
                           setSelectedEventId(notif.linkId);
                           setActiveSection('QUALITY EVENTS');
                         }
@@ -248,20 +267,25 @@ export const Header: React.FC = () => {
                         !notif.read ? 'bg-qems-brand-light/40 ' : ''
                       }`}
                     >
-                      <div className="flex items-start justify-between">
-                        <span className="text-xs font-semibold text-qems-text-primary leading-snug">
-                          {notif.title}
-                        </span>
-                        <span className="text-[10px] text-qems-text-disabled font-mono">
-                          {notif.timestamp}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center space-x-1.5 min-w-0">
+                          {!notif.read && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-qems-brand shrink-0" />
+                          )}
+                          <span className="text-xs font-semibold text-qems-text-primary leading-snug">
+                            {notif.title}
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-qems-text-disabled font-mono shrink-0">
+                          {formatNotificationTime(notif.timestamp)}
                         </span>
                       </div>
-                      <p className="text-[11px] text-qems-text-muted mt-1 leading-relaxed">
+                      <p className="text-[11px] text-qems-text-muted mt-1 leading-relaxed whitespace-pre-line">
                         {notif.message}
                       </p>
-                      {notif.linkId && /^[A-Z0-9\-]{6,40}$/i.test(notif.linkId) && (
+                      {notif.linkId && /^[A-Z0-9\-_]{6,60}$/i.test(notif.linkId) && (
                         <div className="mt-1.5 flex items-center text-[10px] text-qems-brand-dark font-medium">
-                          <span>View record</span>
+                          <span>Open Quality Event</span>
                           <ExternalLink className="w-2.5 h-2.5 ml-1" />
                         </div>
                       )}

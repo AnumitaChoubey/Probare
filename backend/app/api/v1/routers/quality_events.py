@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, Path, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Path, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional, List
 from datetime import datetime
@@ -15,7 +15,7 @@ from app.schemas.quality_event import (
 )
 from app.services.quality_event_service import QualityEventService
 from app.services.workflow_service import WorkflowService
-from app.services.notification_service import NotificationService
+from app.services.notification_service import NotificationService, send_email_background_task
 from app.services.audit_service import AuditService
 from app.services.timeline_service import TimelineService
 from app.services.outbox_service import OutboxService
@@ -43,6 +43,7 @@ def get_workflow_service() -> WorkflowService:
 )
 async def create_quality_event(
     event_in: QualityEventCreate,
+    background_tasks: BackgroundTasks,
     project_id: str = Path(...),
     auth_context: AuthContext = Depends(require_project_access),
     session: AsyncSession = Depends(get_db),
@@ -63,7 +64,8 @@ async def create_quality_event(
         except (ValueError, TypeError):
             return False
 
-    employee_id = event_in.employee_id if is_valid_uuid(event_in.employee_id) else auth_context.qems_user_id
+    explicit_evaluated_user_id = event_in.employee_id if is_valid_uuid(event_in.employee_id) else None
+    employee_id = explicit_evaluated_user_id or auth_context.qems_user_id
     owner_id = event_in.owner_id if is_valid_uuid(event_in.owner_id) else auth_context.qems_user_id
     
     # Resolve team_id by UUID or by team name, falling back to tenant default team
@@ -133,24 +135,34 @@ async def create_quality_event(
     await session.commit()
     await session.refresh(event)
     
-    # Create notification for owner — wrap in try/except to prevent notification
-    # failures from rolling back the event creation transaction.
-    try:
-        notif_service = NotificationService(outbox_service=workflow_service.outbox_service)
-        await notif_service.create_notification(
-            session=session,
-                user_id=owner_id,
+    # Notify ONLY the Employee Evaluated (in-app + email), never the creator/owner or others
+    if explicit_evaluated_user_id:
+        try:
+            evaluator_name = auth_context.user_name or auth_context.user_email or "QA Evaluator"
+            notif_service = NotificationService(outbox_service=workflow_service.outbox_service)
+            email_payload = await notif_service.notify_evaluated_employee(
+                session=session,
+                event=event,
                 tenant_id=auth_context.qems_tenant_id,
-                title="New Quality Event Assigned",
-                body=f"You have been assigned to Quality Event {event.event_number}: {event.title}",
-                notification_type="SYSTEM_ALERT",
-                event_id=event.id,
-                link=event.id
-        )
-        await session.commit()
-    except Exception as notif_err:
-        import logging
-        logging.getLogger(__name__).warning(f"Notification creation failed (non-fatal): {notif_err}")
+                evaluator_name=evaluator_name,
+                heading="New Quality Evaluation Finding",
+                intro=f"{evaluator_name} logged a new quality evaluation finding with you listed as the Employee Evaluated.",
+                action_note="Open this Quality Event in Probare to review the finding details or submit a formal rebuttal within the 24-hour SLA window.",
+                in_app_title=f"Quality Error Logged • {event.event_number} ({event.severity})",
+                in_app_body=(
+                    f"Evaluated by {evaluator_name}: \"{event.title}\" "
+                    f"in {event.process_id} ({event.sop_id}). Status: {event.status}. "
+                    f"Open to review details or submit a rebuttal within 24h."
+                ),
+                notification_type="EVALUATION_LOGGED",
+                email_subject=f"[Probare] Quality Error Evaluation ({event.event_number}): {event.title}",
+            )
+            await session.commit()
+            if email_payload:
+                background_tasks.add_task(send_email_background_task, email_payload)
+        except Exception as notif_err:
+            import logging
+            logging.getLogger(__name__).warning(f"Notification creation failed (non-fatal): {notif_err}")
 
     enriched = await workflow_service.event_service.enrich_events(session, [event])
     return enriched[0]
@@ -253,6 +265,7 @@ async def get_quality_event(
 )
 async def update_quality_event(
     event_in: QualityEventUpdate,
+    background_tasks: BackgroundTasks,
     project_id: str = Path(...),
     event_id: str = Path(...),
     auth_context: AuthContext = Depends(require_project_access),
@@ -280,6 +293,7 @@ async def update_quality_event(
         enriched = await workflow_service.event_service.enrich_events(session, [event])
         return enriched[0]
 
+    prev_employee_id = event.employee_id
     updated_event = workflow_service.event_service.update_event(
         session=session,
         event=event,
@@ -289,6 +303,34 @@ async def update_quality_event(
     
     await session.commit()
     await session.refresh(updated_event)
+
+    if "employee_id" in update_data and updated_event.employee_id and updated_event.employee_id != prev_employee_id:
+        try:
+            evaluator_name = auth_context.user_name or auth_context.user_email or "QA Evaluator"
+            notif_service = NotificationService(outbox_service=workflow_service.outbox_service)
+            email_payload = await notif_service.notify_evaluated_employee(
+                session=session,
+                event=updated_event,
+                tenant_id=auth_context.qems_tenant_id,
+                evaluator_name=evaluator_name,
+                heading="Quality Evaluation Assigned to You",
+                intro=f"{evaluator_name} updated Quality Event {updated_event.event_number} with you listed as the Employee Evaluated.",
+                action_note="Open this Quality Event in Probare to review the finding and any required follow-up.",
+                in_app_title=f"Evaluation Assigned • {updated_event.event_number} ({updated_event.severity})",
+                in_app_body=(
+                    f"Updated by {evaluator_name}: \"{updated_event.title}\" "
+                    f"in {updated_event.process_id} ({updated_event.sop_id}). Status: {updated_event.status}."
+                ),
+                notification_type="EVALUATION_REASSIGNED",
+                email_subject=f"[Probare] Quality Evaluation Assigned ({updated_event.event_number}): {updated_event.title}",
+            )
+            await session.commit()
+            if email_payload:
+                background_tasks.add_task(send_email_background_task, email_payload)
+        except Exception as notif_err:
+            import logging
+            logging.getLogger(__name__).warning(f"Notification update failed (non-fatal): {notif_err}")
+
     enriched = await workflow_service.event_service.enrich_events(session, [updated_event])
     return enriched[0]
 

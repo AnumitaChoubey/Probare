@@ -156,7 +156,12 @@ export const QEMSProvider: React.FC<{ children: React.ReactNode }> = ({ children
     queryFn: calibrationsApi.getCalibrations,
     enabled: !!activeProjectId,
   });
-  const { data: notifications = [] } = useQuery({ queryKey: ['notifications'], queryFn: notificationsApi.getNotifications, refetchInterval: 30000 });
+  const { data: notifications = [] } = useQuery({
+    queryKey: ['notifications', sessionData?.qems_user_id],
+    queryFn: notificationsApi.getNotifications,
+    enabled: !!sessionData?.qems_user_id,
+    refetchInterval: 15000,
+  });
   
   const { data: taxonomy } = useQuery({
     queryKey: ['taxonomy', activeProjectId],

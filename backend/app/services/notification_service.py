@@ -5,8 +5,16 @@ import uuid
 import logging
 from datetime import datetime, timezone
 
-from app.models.integration import Notification, NotificationEvent, NotificationDelivery, NotificationRule, NotificationTemplate
+from app.models.integration import (
+    Notification,
+    NotificationEvent,
+    NotificationDelivery,
+    NotificationPreference,
+    NotificationRule,
+    NotificationTemplate,
+)
 from app.models.core import User, ProjectMember
+from app.services.email_service import EmailService, build_evaluation_email, is_deliverable_email
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +63,93 @@ class NotificationService:
             payload=payload
         )
         return notif
+
+    async def notify_evaluated_employee(
+        self,
+        session: AsyncSession,
+        *,
+        event: Any,
+        tenant_id: str,
+        evaluator_name: str,
+        heading: str,
+        intro: str,
+        action_note: str,
+        in_app_title: str,
+        in_app_body: str,
+        notification_type: str = "EVALUATED_EMPLOYEE_ALERT",
+        details: Optional[str] = None,
+        email_subject: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Create an in-app notification and prepare an email payload ONLY for the single
+        User selected as `event.employee_id` (Employee Evaluated). Never broadcasts to
+        creators, owners, or unrelated project members.
+        """
+        recipient_id = getattr(event, "employee_id", None)
+        if not recipient_id:
+            return None
+
+        user_res = await session.execute(
+            select(User).filter_by(id=recipient_id, tenant_id=tenant_id)
+        )
+        recipient = user_res.scalars().first()
+        if not recipient:
+            return None
+
+        pref_res = await session.execute(
+            select(NotificationPreference).filter_by(user_id=recipient.id, tenant_id=tenant_id)
+        )
+        pref = pref_res.scalars().first()
+        in_app_enabled = True if pref is None else bool(pref.in_app_enabled)
+        email_enabled = True if pref is None else bool(pref.email_enabled)
+
+        if in_app_enabled:
+            await self.create_notification(
+                session=session,
+                user_id=recipient.id,
+                tenant_id=tenant_id,
+                title=in_app_title,
+                body=in_app_body,
+                notification_type=notification_type,
+                event_id=event.id,
+                link=event.id,
+            )
+
+        if not email_enabled:
+            return None
+
+        sla_due = getattr(event, "sla_due_at", None)
+        sla_text = (
+            f"Due by {sla_due.strftime('%d %b %Y, %H:%M UTC')} (24h rebuttal window)"
+            if sla_due
+            else "24-hour window to review or submit a rebuttal"
+        )
+        summary_details = details if details is not None else (getattr(event, "description", "") or "")
+        html_body, text_body = build_evaluation_email(
+            recipient_name=recipient.name or "Team Member",
+            heading=heading,
+            intro=intro,
+            event_number=getattr(event, "event_number", None) or event.id,
+            title=getattr(event, "title", ""),
+            severity=getattr(event, "severity", "MEDIUM"),
+            process_area=getattr(event, "process_id", "General"),
+            sop_id=getattr(event, "sop_id", "SOP-GEN-001"),
+            status=getattr(event, "status", "Logged"),
+            evaluator_name=evaluator_name,
+            sla_text=sla_text,
+            details=summary_details,
+            action_note=action_note,
+        )
+        subject = email_subject or f"[Probare] {in_app_title}"
+        return {
+            "user_id": recipient.id,
+            "tenant_id": tenant_id,
+            "to_email": recipient.email,
+            "entra_id_sub": recipient.entra_id_sub,
+            "subject": subject,
+            "html_body": html_body,
+            "text_body": text_body,
+        }
 
     async def get_notifications(
         self,
@@ -191,4 +286,38 @@ class NotificationService:
                 delivery.attempt_count += 1
                 if delivery.attempt_count >= 3:
                     delivery.status = "failed"
+
+
+async def send_email_background_task(email_payload: Dict[str, Any]) -> None:
+    """Resolve real email if needed and deliver a single targeted notification email."""
+    if not email_payload:
+        return
+
+    to_email = (email_payload.get("to_email") or "").strip()
+    user_id = email_payload.get("user_id")
+    entra_sub = email_payload.get("entra_id_sub") or ""
+
+    if not is_deliverable_email(to_email) and entra_sub.startswith("user_"):
+        try:
+            from app.services.auth_service import AuthService
+            from app.core.database import AsyncSessionLocal
+
+            clerk_email, _ = await AuthService.fetch_clerk_profile(entra_sub)
+            if clerk_email and is_deliverable_email(clerk_email):
+                to_email = clerk_email.strip()
+                if user_id:
+                    async with AsyncSessionLocal() as db:
+                        user_obj = (await db.execute(select(User).filter_by(id=user_id))).scalars().first()
+                        if user_obj and not is_deliverable_email(user_obj.email):
+                            user_obj.email = to_email
+                            await db.commit()
+        except Exception as exc:
+            logger.warning(f"Clerk email lookup failed for user {user_id}: {exc}")
+
+    await EmailService.send_email(
+        to_email=to_email,
+        subject=email_payload.get("subject", "Probare QEMS Notification"),
+        html_body=email_payload.get("html_body", ""),
+        text_body=email_payload.get("text_body", ""),
+    )
 
