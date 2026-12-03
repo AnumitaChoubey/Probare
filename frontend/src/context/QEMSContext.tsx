@@ -12,7 +12,7 @@ import { auditApi } from '../services/api/audit';
 import { bulkApi } from '../services/api/bulk';
 import { setActiveProjectId } from '../services/api/client';
 
-export type NavSection = 'COMMAND CENTER' | 'MY WORK' | 'QUALITY EVENTS' | 'NEW ERROR' | 'DISPUTE CENTER' | 'EVIDENCE' | 'ROOT CAUSE' | 'CORRECTIVE ACTIONS' | 'CAPA' | 'CALIBRATION' | 'QUALITY INTELLIGENCE' | 'REPORTS' | 'ADMINISTRATION';
+export type NavSection = 'COMMAND CENTER' | 'MY WORK' | 'QUALITY EVENTS' | 'NEW ERROR' | 'DISPUTE CENTER' | 'EVIDENCE' | 'ROOT CAUSE' | 'CORRECTIVE ACTIONS' | 'CAPA' | 'CALIBRATION' | 'SOP ADVISOR' | 'QUALITY INTELLIGENCE' | 'REPORTS' | 'ADMINISTRATION';
 
 export interface ToastMessage {
   id: string; type: 'success' | 'info' | 'warning' | 'error'; title: string; description?: string; message?: string;

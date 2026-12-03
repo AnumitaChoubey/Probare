@@ -20,6 +20,7 @@ import { ReportsAudits } from './components/reports/ReportsAudits';
 import { Administration } from './components/admin/Administration';
 import { NewErrorModal } from './components/entry/NewErrorModal';
 import { AiAssistantDrawer } from './components/ai/AiAssistantDrawer';
+import { SopAdvisorHub } from './components/rag/SopAdvisorHub';
 
 const AppContent: React.FC = () => {
   const { activeSection, selectedEventId, setIsNewErrorModalOpen, setIsCommandPaletteOpen, theme, toggleTheme } = useQEMS();
@@ -104,6 +105,9 @@ const AppContent: React.FC = () => {
 
       case 'CALIBRATION':
         return <CalibrationCenter />;
+
+      case 'SOP ADVISOR':
+        return <SopAdvisorHub />;
 
       case 'QUALITY INTELLIGENCE':
         return <QualityIntelligence />;

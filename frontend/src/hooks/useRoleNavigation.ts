@@ -11,6 +11,7 @@ import {
   LineChart,
   FileText,
   Settings,
+  BookOpenCheck,
 } from 'lucide-react';
 import { UserRole } from '../types';
 import { NavSection } from '../context/QEMSContext';
@@ -34,6 +35,7 @@ export const useRoleNavigation = (role: UserRole): NavItemDef[] => {
     rca: { id: 'ROOT CAUSE', label: 'Root Cause (RCA)', icon: GitFork },
     capa: { id: 'CORRECTIVE ACTIONS', label: 'Corrective Actions', icon: CheckCircle2, badgeType: 'capas', badgeColor: 'bg-cyan-100 text-cyan-800' },
     calibration: { id: 'CALIBRATION', label: 'Calibration Center', icon: Scale, badgeType: 'calibrations', badgeColor: 'bg-violet-100 text-violet-800' },
+    ragAdvisor: { id: 'SOP ADVISOR', label: 'SOP & CAPA Advisor', icon: BookOpenCheck },
     intelligence: { id: 'QUALITY INTELLIGENCE', label: 'Quality Intelligence', icon: LineChart },
     reports: { id: 'REPORTS', label: 'Reports & Audits', icon: FileText },
     admin: { id: 'ADMINISTRATION', label: 'Administration', icon: Settings },
@@ -55,6 +57,7 @@ export const useRoleNavigation = (role: UserRole): NavItemDef[] => {
         allItems.disputes,
         allItems.evidence,
         allItems.rca,
+        allItems.ragAdvisor,
         allItems.calibration,
       ];
     case 'QA Manager':
@@ -66,6 +69,7 @@ export const useRoleNavigation = (role: UserRole): NavItemDef[] => {
         allItems.disputes,
         allItems.rca,
         allItems.capa,
+        allItems.ragAdvisor,
         allItems.calibration,
         allItems.intelligence,
         allItems.reports,
@@ -75,6 +79,7 @@ export const useRoleNavigation = (role: UserRole): NavItemDef[] => {
         allItems.command,
         allItems.events,
         allItems.capa,
+        allItems.ragAdvisor,
         allItems.calibration,
         allItems.intelligence,
         allItems.reports,
