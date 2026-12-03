@@ -14,11 +14,18 @@ import {
   Eye,
   SlidersHorizontal,
   X,
+  Calendar,
 } from 'lucide-react';
 import { useQEMS } from '../../context/QEMSContext';
 import { StatusBadge, SeverityBadge, SLABadge } from '../common/StatusBadge';
-import { QualityEvent, Severity, QualityStatus, SLAStatus } from '../../types';
+import { QualityEvent } from '../../types';
 import { formatEventId } from '../../services/api/events';
+import {
+  QualityEventFilters,
+  DEFAULT_EVENT_FILTERS,
+  filterQualityEvents,
+  countActiveFilters,
+} from '../../services/eventFilters';
 
 export const QualityEventsTable: React.FC = () => {
   const {
@@ -37,11 +44,98 @@ export const QualityEventsTable: React.FC = () => {
   const qaAuditors = projectUsers?.filter(u => u.project_role.includes('QA')) || [];
   const auditorsList = qaAuditors.length > 0 ? qaAuditors : (projectUsers || []);
 
-  // Filters State
+  // Multi-Criteria Filters State
   const [selectedSeverity, setSelectedSeverity] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
+  const [selectedProcessArea, setSelectedProcessArea] = useState<string>('ALL');
+  const [selectedSopId, setSelectedSopId] = useState<string>('ALL');
+  const [selectedOwner, setSelectedOwner] = useState<string>('ALL');
+  const [selectedEmployee, setSelectedEmployee] = useState<string>('ALL');
   const [selectedTeam, setSelectedTeam] = useState<string>('ALL');
   const [selectedSLA, setSelectedSLA] = useState<string>('ALL');
+  const [dateFrom, setDateFrom] = useState<string>('');
+  const [dateTo, setDateTo] = useState<string>('');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(true);
+
+  const processAreaOptions = useMemo(() => {
+    const set = new Set<string>(Object.keys(taxonomy?.processes || {}));
+    events.forEach((ev) => {
+      if (ev.processArea) set.add(ev.processArea);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [taxonomy, events]);
+
+  const sopOptions = useMemo(() => {
+    const set = new Set<string>();
+    Object.values(taxonomy?.processes || {}).forEach((proc: any) => {
+      if (proc?.defaultSop?.id) set.add(proc.defaultSop.id);
+    });
+    events.forEach((ev) => {
+      if (ev.sopId) set.add(ev.sopId);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [taxonomy, events]);
+
+  const ownerOptions = useMemo(() => {
+    const set = new Set<string>();
+    (projectUsers || []).forEach((u) => {
+      if (u.name) set.add(u.name);
+    });
+    events.forEach((ev) => {
+      if (ev.owner) set.add(ev.owner);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [projectUsers, events]);
+
+  const employeeOptions = useMemo(() => {
+    const set = new Set<string>();
+    (projectUsers || []).forEach((u) => {
+      if (u.name) set.add(u.name);
+    });
+    events.forEach((ev) => {
+      if (ev.employee) set.add(ev.employee);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [projectUsers, events]);
+
+  const teamOptions = useMemo(() => {
+    const set = new Set<string>(teamsList);
+    events.forEach((ev) => {
+      if (ev.team) set.add(ev.team);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [teamsList, events]);
+
+  const currentFilters: QualityEventFilters = useMemo(
+    () => ({
+      searchQuery,
+      status: selectedStatus,
+      processArea: selectedProcessArea,
+      sopId: selectedSopId,
+      severity: selectedSeverity,
+      slaStatus: selectedSLA,
+      owner: selectedOwner,
+      employee: selectedEmployee,
+      team: selectedTeam,
+      dateFrom,
+      dateTo,
+    }),
+    [
+      searchQuery,
+      selectedStatus,
+      selectedProcessArea,
+      selectedSopId,
+      selectedSeverity,
+      selectedSLA,
+      selectedOwner,
+      selectedEmployee,
+      selectedTeam,
+      dateFrom,
+      dateTo,
+    ]
+  );
+
+  const activeFilterCount = useMemo(() => countActiveFilters(currentFilters), [currentFilters]);
 
   // Sorting State
   const [sortField, setSortField] = useState<keyof QualityEvent>('date');
@@ -79,44 +173,14 @@ export const QualityEventsTable: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 20;
 
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [currentFilters]);
+
   // Filtered & Sorted Events
   const filteredEvents = useMemo(() => {
-    return events.filter((ev) => {
-      // Global search filter
-      const q = searchQuery.toLowerCase();
-      const matchesSearch =
-        !q ||
-        ev.id.toLowerCase().includes(q) ||
-        formatEventId(ev).toLowerCase().includes(q) ||
-        ev.title.toLowerCase().includes(q) ||
-        ev.employee.toLowerCase().includes(q) ||
-        ev.processArea.toLowerCase().includes(q) ||
-        ev.sopId.toLowerCase().includes(q) ||
-        (ev.rootCause && ev.rootCause.toLowerCase().includes(q));
-
-      // Severity filter
-      const matchesSeverity =
-        selectedSeverity === 'ALL' || ev.severity === selectedSeverity;
-
-      // Status filter
-      const matchesStatus =
-        selectedStatus === 'ALL' || ev.status === selectedStatus;
-
-      // Team filter
-      const matchesTeam = selectedTeam === 'ALL' || ev.team === selectedTeam;
-
-      // SLA filter
-      const matchesSLA = selectedSLA === 'ALL' || ev.slaStatus === selectedSLA;
-
-      return (
-        matchesSearch &&
-        matchesSeverity &&
-        matchesStatus &&
-        matchesTeam &&
-        matchesSLA
-      );
-    });
-  }, [events, searchQuery, selectedSeverity, selectedStatus, selectedTeam, selectedSLA]);
+    return filterQualityEvents(events, currentFilters, formatEventId);
+  }, [events, currentFilters]);
 
   const sortedEvents = useMemo(() => {
     return [...filteredEvents].sort((a, b) => {
@@ -229,12 +293,70 @@ export const QualityEventsTable: React.FC = () => {
   };
 
   const resetFilters = () => {
-    setSelectedSeverity('ALL');
-    setSelectedStatus('ALL');
-    setSelectedTeam('ALL');
-    setSelectedSLA('ALL');
+    setSelectedSeverity(DEFAULT_EVENT_FILTERS.severity);
+    setSelectedStatus(DEFAULT_EVENT_FILTERS.status);
+    setSelectedProcessArea(DEFAULT_EVENT_FILTERS.processArea);
+    setSelectedSopId(DEFAULT_EVENT_FILTERS.sopId);
+    setSelectedOwner(DEFAULT_EVENT_FILTERS.owner);
+    setSelectedEmployee(DEFAULT_EVENT_FILTERS.employee);
+    setSelectedTeam(DEFAULT_EVENT_FILTERS.team);
+    setSelectedSLA(DEFAULT_EVENT_FILTERS.slaStatus);
+    setDateFrom(DEFAULT_EVENT_FILTERS.dateFrom);
+    setDateTo(DEFAULT_EVENT_FILTERS.dateTo);
     setSearchQuery('');
+    setCurrentPage(1);
   };
+
+  const activeFilterPills = useMemo(() => {
+    const pills: { key: string; label: string; clear: () => void }[] = [];
+    if (searchQuery.trim()) {
+      pills.push({ key: 'q', label: `Search: "${searchQuery.trim()}"`, clear: () => setSearchQuery('') });
+    }
+    if (selectedStatus !== 'ALL') {
+      pills.push({ key: 'status', label: `Stage: ${selectedStatus}`, clear: () => setSelectedStatus('ALL') });
+    }
+    if (selectedProcessArea !== 'ALL') {
+      pills.push({ key: 'process', label: `Process: ${selectedProcessArea}`, clear: () => setSelectedProcessArea('ALL') });
+    }
+    if (selectedSopId !== 'ALL') {
+      pills.push({ key: 'sop', label: `SOP: ${selectedSopId}`, clear: () => setSelectedSopId('ALL') });
+    }
+    if (selectedSeverity !== 'ALL') {
+      pills.push({ key: 'severity', label: `Severity: ${selectedSeverity}`, clear: () => setSelectedSeverity('ALL') });
+    }
+    if (selectedSLA !== 'ALL') {
+      pills.push({ key: 'sla', label: `SLA: ${selectedSLA}`, clear: () => setSelectedSLA('ALL') });
+    }
+    if (selectedOwner !== 'ALL') {
+      pills.push({ key: 'owner', label: `Owner: ${selectedOwner}`, clear: () => setSelectedOwner('ALL') });
+    }
+    if (selectedEmployee !== 'ALL') {
+      pills.push({ key: 'employee', label: `Evaluated: ${selectedEmployee}`, clear: () => setSelectedEmployee('ALL') });
+    }
+    if (selectedTeam !== 'ALL') {
+      pills.push({ key: 'team', label: `Team: ${selectedTeam}`, clear: () => setSelectedTeam('ALL') });
+    }
+    if (dateFrom) {
+      pills.push({ key: 'from', label: `From: ${dateFrom}`, clear: () => setDateFrom('') });
+    }
+    if (dateTo) {
+      pills.push({ key: 'to', label: `To: ${dateTo}`, clear: () => setDateTo('') });
+    }
+    return pills;
+  }, [
+    searchQuery,
+    selectedStatus,
+    selectedProcessArea,
+    selectedSopId,
+    selectedSeverity,
+    selectedSLA,
+    selectedOwner,
+    selectedEmployee,
+    selectedTeam,
+    dateFrom,
+    dateTo,
+    setSearchQuery,
+  ]);
 
   const renderSortIndicator = (field: keyof QualityEvent) => {
     if (sortField !== field) {
@@ -337,85 +459,272 @@ export const QualityEventsTable: React.FC = () => {
           </div>
         </div>
 
-        {/* Filter Bar */}
-        <div className="pt-2 border-t border-qems-border-light flex flex-wrap items-center gap-2 text-xs">
-          <div className="flex items-center space-x-1 text-qems-text-muted font-medium mr-1">
-            <Filter className="w-3.5 h-3.5" />
-            <span>Filters:</span>
+        {/* Multi-Criteria Filter Panel */}
+        <div className="pt-3 border-t border-qems-border-light space-y-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center space-x-2">
+              <button
+                type="button"
+                onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                className="px-2.5 py-1 bg-qems-bg-surface border border-qems-border rounded text-xs font-semibold text-qems-text-secondary hover:bg-qems-bg-secondary flex items-center space-x-1.5 transition"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 text-qems-brand-dark" />
+                <span>Multi-Criteria Filters</span>
+                {activeFilterCount > 0 && (
+                  <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-qems-brand text-white font-mono">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="px-2 py-1 text-[11px] text-qems-danger hover:underline flex items-center space-x-1 font-medium"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Clear all ({activeFilterCount})</span>
+                </button>
+              )}
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-qems-text-disabled absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Quick filter ID, title, SOP, user..."
+                className="w-full pl-8 pr-7 py-1 bg-qems-bg-surface border border-qems-border rounded text-xs text-qems-text-primary placeholder:text-qems-text-disabled focus:outline-none focus:bg-qems-bg-white focus:border-qems-brand"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-qems-text-disabled hover:text-qems-text-primary"
+                  aria-label="Clear search"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Severity */}
-          <select
-            value={selectedSeverity}
-            onChange={(e) => setSelectedSeverity(e.target.value)}
-            className="px-2 py-1 bg-qems-bg-surface border border-qems-border rounded text-qems-text-secondary focus:outline-none focus:bg-qems-bg-white :bg-slate-800 text-xs"
-          >
-            <option value="ALL">All Severities</option>
-            <option value="CRITICAL">Critical</option>
-            <option value="HIGH">High</option>
-            <option value="MEDIUM">Medium</option>
-            <option value="LOW">Low</option>
-          </select>
+          {showAdvancedFilters && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 bg-qems-bg-surface/60 border border-qems-border-light rounded-lg p-3">
+              {/* Lifecycle Stage */}
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-qems-text-muted mb-1">
+                  Lifecycle Stage
+                </label>
+                <select
+                  value={selectedStatus}
+                  onChange={(e) => setSelectedStatus(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-qems-bg-white border border-qems-border rounded text-qems-text-secondary focus:outline-none focus:border-qems-brand text-xs"
+                >
+                  <option value="ALL">All Stages</option>
+                  <option value="Draft">Draft</option>
+                  <option value="Logged">Logged</option>
+                  <option value="Under Review">Under Review</option>
+                  <option value="Rebuttal Pending">Rebuttal Pending</option>
+                  <option value="QA Review">QA Review</option>
+                  <option value="Escalated">Escalated</option>
+                  <option value="Overturned">Overturned</option>
+                  <option value="Upheld">Upheld</option>
+                  <option value="Corrective Action">Corrective Action</option>
+                  <option value="Effectiveness Review">Effectiveness Review</option>
+                  <option value="Closed">Closed</option>
+                </select>
+              </div>
 
-          {/* Status */}
-          <select
-            value={selectedStatus}
-            onChange={(e) => setSelectedStatus(e.target.value)}
-            className="px-2 py-1 bg-qems-bg-surface border border-qems-border rounded text-qems-text-secondary focus:outline-none focus:bg-qems-bg-white :bg-slate-800 text-xs"
-          >
-            <option value="ALL">All Statuses</option>
-            <option value="Logged">Logged</option>
-            <option value="Under Review">Under Review</option>
-            <option value="Rebuttal Pending">Rebuttal Pending</option>
-            <option value="QA Review">QA Review</option>
-            <option value="Escalated">Escalated</option>
-            <option value="Overturned">Overturned</option>
-            <option value="Upheld">Upheld</option>
-            <option value="Corrective Action">Corrective Action</option>
-            <option value="Effectiveness Review">Effectiveness Review</option>
-            <option value="Closed">Closed</option>
-          </select>
+              {/* Process Area */}
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-qems-text-muted mb-1">
+                  Process Area
+                </label>
+                <select
+                  value={selectedProcessArea}
+                  onChange={(e) => setSelectedProcessArea(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-qems-bg-white border border-qems-border rounded text-qems-text-secondary focus:outline-none focus:border-qems-brand text-xs"
+                >
+                  <option value="ALL">All Processes</option>
+                  {processAreaOptions.map((proc) => (
+                    <option key={proc} value={proc}>
+                      {proc}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          {/* Team */}
-          <select
-            value={selectedTeam}
-            onChange={(e) => setSelectedTeam(e.target.value)}
-            className="px-2 py-1 bg-qems-bg-surface border border-qems-border rounded text-qems-text-secondary focus:outline-none focus:bg-qems-bg-white :bg-slate-800 text-xs"
-          >
-            <option value="ALL">All Teams</option>
-            {teamsList.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
+              {/* SOP Standard */}
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-qems-text-muted mb-1">
+                  SOP Standard
+                </label>
+                <select
+                  value={selectedSopId}
+                  onChange={(e) => setSelectedSopId(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-qems-bg-white border border-qems-border rounded text-qems-text-secondary focus:outline-none focus:border-qems-brand text-xs"
+                >
+                  <option value="ALL">All SOPs</option>
+                  {sopOptions.map((sop) => (
+                    <option key={sop} value={sop}>
+                      {sop}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          {/* SLA Filter */}
-          <select
-            value={selectedSLA}
-            onChange={(e) => setSelectedSLA(e.target.value)}
-            className="px-2 py-1 bg-qems-bg-surface border border-qems-border rounded text-qems-text-secondary focus:outline-none focus:bg-qems-bg-white :bg-slate-800 text-xs"
-          >
-            <option value="ALL">All SLA States</option>
-            <option value="On Track">On Track</option>
-            <option value="Warning">Warning (&lt;20h)</option>
-            <option value="At Risk">At Risk (&lt;8h)</option>
-            <option value="Breached">Breached</option>
-            <option value="Escalated">Escalated</option>
-          </select>
+              {/* Severity */}
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-qems-text-muted mb-1">
+                  Severity
+                </label>
+                <select
+                  value={selectedSeverity}
+                  onChange={(e) => setSelectedSeverity(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-qems-bg-white border border-qems-border rounded text-qems-text-secondary focus:outline-none focus:border-qems-brand text-xs"
+                >
+                  <option value="ALL">All Severities</option>
+                  <option value="CRITICAL">Critical</option>
+                  <option value="HIGH">High</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="LOW">Low</option>
+                </select>
+              </div>
 
-          {(selectedSeverity !== 'ALL' ||
-            selectedStatus !== 'ALL' ||
-            selectedTeam !== 'ALL' ||
-            selectedSLA !== 'ALL' ||
-            searchQuery) && (
-            <button
-              onClick={resetFilters}
-              className="px-2 py-1 text-[11px] text-qems-danger hover:underline flex items-center space-x-1"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Clear filters</span>
-            </button>
+              {/* SLA Status */}
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-qems-text-muted mb-1">
+                  SLA Status
+                </label>
+                <select
+                  value={selectedSLA}
+                  onChange={(e) => setSelectedSLA(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-qems-bg-white border border-qems-border rounded text-qems-text-secondary focus:outline-none focus:border-qems-brand text-xs"
+                >
+                  <option value="ALL">All SLA States</option>
+                  <option value="On Track">On Track</option>
+                  <option value="Warning">Warning (&lt;20h)</option>
+                  <option value="At Risk">At Risk (&lt;8h)</option>
+                  <option value="Breached">Breached</option>
+                  <option value="Escalated">Escalated</option>
+                </select>
+              </div>
+
+              {/* Assigned Owner */}
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-qems-text-muted mb-1">
+                  Assigned Owner
+                </label>
+                <select
+                  value={selectedOwner}
+                  onChange={(e) => setSelectedOwner(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-qems-bg-white border border-qems-border rounded text-qems-text-secondary focus:outline-none focus:border-qems-brand text-xs"
+                >
+                  <option value="ALL">All Owners</option>
+                  {ownerOptions.map((ownerName) => (
+                    <option key={ownerName} value={ownerName}>
+                      {ownerName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Employee Evaluated */}
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-qems-text-muted mb-1">
+                  Employee Evaluated
+                </label>
+                <select
+                  value={selectedEmployee}
+                  onChange={(e) => setSelectedEmployee(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-qems-bg-white border border-qems-border rounded text-qems-text-secondary focus:outline-none focus:border-qems-brand text-xs"
+                >
+                  <option value="ALL">All Employees</option>
+                  {employeeOptions.map((empName) => (
+                    <option key={empName} value={empName}>
+                      {empName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Team */}
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-qems-text-muted mb-1">
+                  Team / Queue
+                </label>
+                <select
+                  value={selectedTeam}
+                  onChange={(e) => setSelectedTeam(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-qems-bg-white border border-qems-border rounded text-qems-text-secondary focus:outline-none focus:border-qems-brand text-xs"
+                >
+                  <option value="ALL">All Teams</option>
+                  {teamOptions.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Date Range: From */}
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-qems-text-muted mb-1 flex items-center space-x-1">
+                  <Calendar className="w-3 h-3" />
+                  <span>From Date</span>
+                </label>
+                <input
+                  type="date"
+                  value={dateFrom}
+                  max={dateTo || undefined}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  className="w-full px-2 py-1 bg-qems-bg-white border border-qems-border rounded text-qems-text-secondary focus:outline-none focus:border-qems-brand text-xs"
+                />
+              </div>
+
+              {/* Date Range: To */}
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-qems-text-muted mb-1 flex items-center space-x-1">
+                  <Calendar className="w-3 h-3" />
+                  <span>To Date</span>
+                </label>
+                <input
+                  type="date"
+                  value={dateTo}
+                  min={dateFrom || undefined}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  className="w-full px-2 py-1 bg-qems-bg-white border border-qems-border rounded text-qems-text-secondary focus:outline-none focus:border-qems-brand text-xs"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Active Filter Pills */}
+          {activeFilterPills.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-qems-text-disabled mr-1">
+                Active:
+              </span>
+              {activeFilterPills.map((pill) => (
+                <span
+                  key={pill.key}
+                  className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-qems-brand-light text-qems-brand-dark border border-qems-brand/40 text-[11px] font-medium"
+                >
+                  <span>{pill.label}</span>
+                  <button
+                    type="button"
+                    onClick={pill.clear}
+                    className="hover:text-qems-danger transition"
+                    aria-label={`Remove ${pill.label}`}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
           )}
         </div>
       </div>

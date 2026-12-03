@@ -203,6 +203,7 @@ export interface QualityEvent {
   eventNumber?: string; // e.g. "QE-10001"
   title: string;
   date: string;
+  createdAtIso?: string;
   employee: string;
   employeeId: string;
   employeeRole?: string;

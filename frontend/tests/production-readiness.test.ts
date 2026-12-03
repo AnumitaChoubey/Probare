@@ -26,6 +26,11 @@ import {
   validateEffectivenessInput,
 } from '../src/services/validationService';
 import { calculateSLA } from '../src/services/slaService';
+import {
+  DEFAULT_EVENT_FILTERS,
+  filterQualityEvents,
+  countActiveFilters,
+} from '../src/services/eventFilters';
 import { QualityEvent, UserRole, QualityStatus } from '../src/types';
 
 let passedTests = 0;
@@ -260,6 +265,84 @@ const breachedDueDate = new Date('2026-03-16T10:00:00Z').toISOString();
 const slaBreached = calculateSLA(breachedDueDate, now);
 assertEqual(slaBreached.status, 'Breached', 'Calculate Breached SLA (overdue)');
 assert(slaBreached.isBreached, 'Flag isBreached correctly');
+
+// ==========================================
+// TEST SUITE 6: MULTI-CRITERIA QUALITY EVENT FILTERING
+// ==========================================
+console.log('\n--- SUITE 6: Multi-Criteria Quality Event Filtering ---');
+
+const filterSampleEvents: QualityEvent[] = [
+  {
+    ...baseEvent,
+    id: 'ev-1',
+    eventNumber: 'QE-10001',
+    title: 'Wire transfer dual approval skipped',
+    processArea: 'Payment Verification',
+    sopId: 'SOP-PAY-014',
+    severity: 'CRITICAL',
+    status: 'Rebuttal Pending',
+    slaStatus: 'At Risk',
+    owner: 'QA Manager',
+    employee: 'Alice',
+    team: 'Claims Operations',
+    createdAtIso: '2026-03-10T10:00:00Z',
+  },
+  {
+    ...baseEvent,
+    id: 'ev-2',
+    eventNumber: 'QE-10002',
+    title: 'KYC passport blur missed',
+    processArea: 'Identity Authentication',
+    sopId: 'SOP-KYC-002',
+    severity: 'MEDIUM',
+    status: 'Closed',
+    slaStatus: 'On Track',
+    owner: 'QA Auditor',
+    employee: 'Bob',
+    team: 'Fraud & Risk',
+    createdAtIso: '2026-03-15T15:30:00Z',
+  },
+];
+
+assertEqual(
+  filterQualityEvents(filterSampleEvents, DEFAULT_EVENT_FILTERS).length,
+  2,
+  'Default filters return all events'
+);
+
+assertEqual(
+  filterQualityEvents(filterSampleEvents, {
+    ...DEFAULT_EVENT_FILTERS,
+    status: 'Rebuttal Pending',
+    processArea: 'Payment Verification',
+    sopId: 'SOP-PAY-014',
+    severity: 'CRITICAL',
+    slaStatus: 'At Risk',
+    owner: 'QA Manager',
+  }).map((e) => e.id),
+  ['ev-1'],
+  'Combined multi-criteria filter narrows to matching event'
+);
+
+assertEqual(
+  filterQualityEvents(filterSampleEvents, {
+    ...DEFAULT_EVENT_FILTERS,
+    dateFrom: '2026-03-15',
+    dateTo: '2026-03-15',
+  }).map((e) => e.id),
+  ['ev-2'],
+  'Inclusive date range filters accurately by event creation date'
+);
+
+assertEqual(
+  countActiveFilters({
+    ...DEFAULT_EVENT_FILTERS,
+    severity: 'HIGH',
+    dateFrom: '2026-03-01',
+  }),
+  2,
+  'Active filter count tracks multi-criteria selections'
+);
 
 // ==========================================
 // SUMMARY
