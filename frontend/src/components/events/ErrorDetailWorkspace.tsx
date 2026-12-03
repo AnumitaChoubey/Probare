@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import React, { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Calendar,
@@ -29,10 +29,10 @@ import {
   ChevronRight,
   Upload,
   Download,
-} from 'lucide-react';
-import { useQEMS } from '../../context/QEMSContext';
-import { StatusBadge, SeverityBadge, SLABadge } from '../common/StatusBadge';
-import { SLATimer } from '../common/SLATimer';
+} from "lucide-react";
+import { useQEMS } from "../../context/QEMSContext";
+import { StatusBadge, SeverityBadge, SLABadge } from "../common/StatusBadge";
+import { SLATimer } from "../common/SLATimer";
 import {
   QualityEvent,
   QualityStatus,
@@ -40,31 +40,34 @@ import {
   FishboneCategory,
   RootCauseAnalysis,
   CorrectiveAction,
-} from '../../types';
-import { aiApi, evidenceApi } from '../../services/api';
-import { formatEventId } from '../../services/api/events';
-import { EventCommunication } from './EventCommunication';
+} from "../../types";
+import { aiApi, evidenceApi } from "../../services/api";
+import { formatEventId } from "../../services/api/events";
+import { EventCommunication } from "./EventCommunication";
 
-const SECTION_STYLES: Record<string, { badge: string; bg: string; border: string }> = {
-  'Possible Reason': {
-    badge: 'text-amber-800',
-    bg: 'bg-amber-50/60',
-    border: 'border-amber-200',
+const SECTION_STYLES: Record<
+  string,
+  { badge: string; bg: string; border: string }
+> = {
+  "Possible Reason": {
+    badge: "text-amber-800",
+    bg: "bg-amber-50/60",
+    border: "border-amber-200",
   },
-  'Probable Root Cause': {
-    badge: 'text-purple-800',
-    bg: 'bg-purple-50/60',
-    border: 'border-purple-200',
+  "Probable Root Cause": {
+    badge: "text-purple-800",
+    bg: "bg-purple-50/60",
+    border: "border-purple-200",
   },
-  'Real Error vs. Intentional Check': {
-    badge: 'text-rose-800',
-    bg: 'bg-rose-50/60',
-    border: 'border-rose-200',
+  "Real Error vs. Intentional Check": {
+    badge: "text-rose-800",
+    bg: "bg-rose-50/60",
+    border: "border-rose-200",
   },
-  'Suggested Resolution': {
-    badge: 'text-emerald-800',
-    bg: 'bg-emerald-50/60',
-    border: 'border-emerald-200',
+  "Suggested Resolution": {
+    badge: "text-emerald-800",
+    bg: "bg-emerald-50/60",
+    border: "border-emerald-200",
   },
 };
 
@@ -72,7 +75,10 @@ const StructuredDescription: React.FC<{ text?: string }> = ({ text }) => {
   if (!text) return null;
 
   const headings = Object.keys(SECTION_STYLES);
-  const pattern = new RegExp(`(${headings.map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}):\\s*`, 'g');
+  const pattern = new RegExp(
+    `(${headings.map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")}):\\s*`,
+    "g",
+  );
   const matches = [...text.matchAll(pattern)];
 
   if (matches.length === 0) {
@@ -103,15 +109,15 @@ const StructuredDescription: React.FC<{ text?: string }> = ({ text }) => {
       <div className="space-y-2">
         {sections.map((sec) => {
           const style = SECTION_STYLES[sec.title] || {
-            badge: 'text-qems-text-secondary',
-            bg: 'bg-qems-bg-surface',
-            border: 'border-qems-border',
+            badge: "text-qems-text-secondary",
+            bg: "bg-qems-bg-surface",
+            border: "border-qems-border",
           };
           const bulletItems =
-            sec.title === 'Suggested Resolution'
+            sec.title === "Suggested Resolution"
               ? sec.body
                   .split(/\n|(?:^|\s)(?=-\s|\d+\.\s)/)
-                  .map((line) => line.replace(/^(-\s*|\d+\.\s*)/, '').trim())
+                  .map((line) => line.replace(/^(-\s*|\d+\.\s*)/, "").trim())
                   .filter(Boolean)
               : [];
 
@@ -120,7 +126,9 @@ const StructuredDescription: React.FC<{ text?: string }> = ({ text }) => {
               key={sec.title}
               className={`p-2.5 rounded border ${style.bg} ${style.border} space-y-1`}
             >
-              <span className={`text-[10px] font-bold uppercase tracking-wider block ${style.badge}`}>
+              <span
+                className={`text-[10px] font-bold uppercase tracking-wider block ${style.badge}`}
+              >
                 {sec.title}
               </span>
               {bulletItems.length > 1 ? (
@@ -170,54 +178,74 @@ export const ErrorDetailWorkspace: React.FC = () => {
   const event = events.find((e) => e.id === selectedEventId) || events[0];
 
   // Active right pane tab
-  const [activeTab, setActiveTab] = useState<'rebuttal' | 'rca' | 'capa' | 'audit' | 'communication'>('rebuttal');
+  const [activeTab, setActiveTab] = useState<
+    "rebuttal" | "rca" | "capa" | "audit" | "communication"
+  >("rebuttal");
 
   // Rebuttal form state (Frontline)
-  const [disputeCategory, setDisputeCategory] = useState<DisputeCategory>('System Issue');
-  const [otherDisputeCategory, setOtherDisputeCategory] = useState('');
-  const [disputeExplanation, setDisputeExplanation] = useState('');
+  const [disputeCategory, setDisputeCategory] =
+    useState<DisputeCategory>("System Issue");
+  const [otherDisputeCategory, setOtherDisputeCategory] = useState("");
+  const [disputeExplanation, setDisputeExplanation] = useState("");
 
   // QA Arbitration form state
-  const [qaDecision, setQaDecision] = useState<'Accept Error' | 'Overturn' | 'Partially Accept' | 'Escalate'>('Overturn');
-  const [qaRationale, setQaRationale] = useState('');
+  const [qaDecision, setQaDecision] = useState<
+    "Accept Error" | "Overturn" | "Partially Accept" | "Escalate"
+  >("Overturn");
+  const [qaRationale, setQaRationale] = useState("");
 
   // Discussion reply
-  const [discussionMsg, setDiscussionMsg] = useState('');
+  const [discussionMsg, setDiscussionMsg] = useState("");
 
   // 5 Whys state
   const initialWhys = event?.rca?.fiveWhys
-    ? event.rca.fiveWhys.map((w: any) => (typeof w === 'string' ? w : w.answer || w.question || ''))
-    : [
-        'Agent missed secondary verification of international routing code.',
-        'Core CRM modal did not prompt mandatory swift lookup.',
-        'Recent CRM release v2026.3 collapsed validation field by default.',
-        'Deployment sanity testing missed Edge browser styling regression.',
-        'Cross-browser QA check was not mandatory in deployment checklist.',
-      ];
+    ? event.rca.fiveWhys.map((w: any) =>
+        typeof w === "string" ? w : w.answer || w.question || "",
+      )
+    : ["", "", "", "", ""];
   const [whys, setWhys] = useState<string[]>(initialWhys);
   const [selectedFishbone, setSelectedFishbone] = useState<FishboneCategory>(
-    (event?.rca?.fishboneCategory as FishboneCategory) || 'System'
+    (event?.rca?.fishboneCategory as FishboneCategory) || "System",
   );
   const [primaryCause, setPrimaryCause] = useState<string>(
-    event?.rootCause || 'System Issue'
+    event?.rootCause || "Process Gap",
   );
-  const [otherPrimaryCause, setOtherPrimaryCause] = useState('');
+  const [otherPrimaryCause, setOtherPrimaryCause] = useState("");
+  const [contributingFactorsText, setContributingFactorsText] =
+    useState<string>((event?.rca?.contributingFactors || []).join("\n"));
+  const [preventativeMeasure, setPreventativeMeasure] = useState<string>(
+    event?.rca?.preventativeMeasure || "",
+  );
   const [rcaRecurrence, setRcaRecurrence] = useState<number>(
-    typeof event?.rca?.recurrenceRisk === 'number' ? event.rca.recurrenceRisk : 3
+    typeof event?.rca?.recurrenceRisk === "number"
+      ? event.rca.recurrenceRisk
+      : 3,
   );
   const [aiRcaLoading, setAiRcaLoading] = useState(false);
 
   React.useEffect(() => {
     if (!event) return;
     if (event.rca?.fiveWhys && event.rca.fiveWhys.length > 0) {
-      setWhys(event.rca.fiveWhys.map((w: any) => (typeof w === 'string' ? w : w.answer || w.question || '')));
+      setWhys(
+        event.rca.fiveWhys.map((w: any) =>
+          typeof w === "string" ? w : w.answer || w.question || "",
+        ),
+      );
+    } else {
+      setWhys(["", "", "", "", ""]);
     }
     if (event.rca?.fishboneCategory) {
       setSelectedFishbone(event.rca.fishboneCategory as FishboneCategory);
     }
     if (event.rca?.primaryCategory || event.rootCause) {
-      setPrimaryCause(event.rca?.primaryCategory || event.rootCause || 'System Issue');
+      setPrimaryCause(
+        event.rca?.primaryCategory || event.rootCause || "Process Gap",
+      );
     }
+    setContributingFactorsText(
+      (event.rca?.contributingFactors || []).join("\n"),
+    );
+    setPreventativeMeasure(event.rca?.preventativeMeasure || "");
     if (event.rca?.recurrenceRisk) {
       const n = Number(event.rca.recurrenceRisk);
       if (!Number.isNaN(n)) setRcaRecurrence(n);
@@ -226,104 +254,136 @@ export const ErrorDetailWorkspace: React.FC = () => {
 
   // New CAPA Form state
   const [isAddingCapa, setIsAddingCapa] = useState(false);
-  const [newCapaTitle, setNewCapaTitle] = useState('');
+  const [newCapaTitle, setNewCapaTitle] = useState("");
   const [newCapaOwner, setNewCapaOwner] = useState(currentUser.name);
-  const [newCapaDueDate, setNewCapaDueDate] = useState('2026-09-30');
-  const [newCapaType, setNewCapaType] = useState<CorrectiveAction['type']>('System Validation');
-  const [otherCapaType, setOtherCapaType] = useState('');
-  const [newCapaMethod, setNewCapaMethod] = useState('');
+  const [newCapaDueDate, setNewCapaDueDate] = useState(() =>
+    new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+  );
+  const [newCapaType, setNewCapaType] =
+    useState<CorrectiveAction["type"]>("System Validation");
+  const [otherCapaType, setOtherCapaType] = useState("");
+  const [newCapaMethod, setNewCapaMethod] = useState("");
 
   // Effectiveness review state
-  const [effMetrics, setEffMetrics] = useState('');
-  const [effDecision, setEffDecision] = useState<'Effective' | 'Partially Effective' | 'Not Effective'>('Effective');
-  const [effRationale, setEffRationale] = useState('');
+  const [effMetrics, setEffMetrics] = useState("");
+  const [effDecision, setEffDecision] = useState<
+    "Effective" | "Partially Effective" | "Not Effective"
+  >("Effective");
+  const [effRationale, setEffRationale] = useState("");
 
   if (!event) return null;
 
   // 8-stage lifecycle steps
   const steps: { label: QualityStatus; title: string }[] = [
-    { label: 'Logged', title: 'Detect & Record' },
-    { label: 'Under Review', title: 'Evidence Package' },
-    { label: 'Rebuttal Pending', title: 'Dispute / Rebuttal' },
-    { label: 'QA Review', title: 'QA Arbitration' },
-    { label: 'Escalated', title: 'Governance Decision' },
-    { label: 'Corrective Action', title: 'CAPA & RCA' },
-    { label: 'Effectiveness Review', title: '30d Verification' },
-    { label: 'Closed', title: 'Verified Closed' },
+    { label: "Logged", title: "Detect & Record" },
+    { label: "Under Review", title: "Evidence Package" },
+    { label: "Rebuttal Pending", title: "Dispute / Rebuttal" },
+    { label: "QA Review", title: "QA Arbitration" },
+    { label: "Escalated", title: "Governance Decision" },
+    { label: "Corrective Action", title: "CAPA & RCA" },
+    { label: "Effectiveness Review", title: "30d Verification" },
+    { label: "Closed", title: "Verified Closed" },
   ];
 
   const getStepStatus = (stepIndex: number) => {
     const statusOrder: QualityStatus[] = [
-      'Draft',
-      'Logged',
-      'Under Review',
-      'Rebuttal Pending',
-      'QA Review',
-      'Escalated',
-      'Corrective Action',
-      'Effectiveness Review',
-      'Closed',
+      "Draft",
+      "Logged",
+      "Under Review",
+      "Rebuttal Pending",
+      "QA Review",
+      "Escalated",
+      "Corrective Action",
+      "Effectiveness Review",
+      "Closed",
     ];
     const normalizedStatus: QualityStatus =
-      event.status === ('CAPA In Progress' as QualityStatus)
-        ? 'Corrective Action'
-        : event.status === ('Decision Recorded' as QualityStatus)
-        ? 'QA Review'
-        : event.status;
+      event.status === ("CAPA In Progress" as QualityStatus)
+        ? "Corrective Action"
+        : event.status === ("Decision Recorded" as QualityStatus)
+          ? "QA Review"
+          : event.status;
     const currentIndex = statusOrder.indexOf(normalizedStatus);
-    if (event.status === 'Overturned') {
-      return stepIndex <= 3 ? 'completed' : 'bypassed';
+    if (event.status === "Overturned") {
+      return stepIndex <= 3 ? "completed" : "bypassed";
     }
-    if (stepIndex < currentIndex) return 'completed';
-    if (stepIndex === currentIndex) return 'current';
-    return 'upcoming';
+    if (stepIndex < currentIndex) return "completed";
+    if (stepIndex === currentIndex) return "current";
+    return "upcoming";
   };
 
   const handleRebuttalSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!disputeExplanation.trim()) {
-      addToast({ type: 'warning', title: 'Explanation required', description: 'Please explain the grounds for dispute.' });
+      addToast({
+        type: "warning",
+        title: "Explanation required",
+        description: "Please explain the grounds for dispute.",
+      });
       return;
     }
-    const finalCategory = disputeCategory === 'Other' ? (otherDisputeCategory || 'Other') : disputeCategory;
-    submitRebuttal(event.id, finalCategory as DisputeCategory, disputeExplanation, []);
-    setDisputeExplanation('');
+    const finalCategory =
+      disputeCategory === "Other"
+        ? otherDisputeCategory || "Other"
+        : disputeCategory;
+    submitRebuttal(
+      event.id,
+      finalCategory as DisputeCategory,
+      disputeExplanation,
+      [],
+    );
+    setDisputeExplanation("");
   };
 
   const handleQaDecisionSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!qaRationale.trim()) {
-      addToast({ type: 'warning', title: 'Rationale required', description: 'Please document the QA assessment rationale.' });
+      addToast({
+        type: "warning",
+        title: "Rationale required",
+        description: "Please document the QA assessment rationale.",
+      });
       return;
     }
     resolveRebuttal(event.id, qaDecision, qaRationale);
-    setQaRationale('');
+    setQaRationale("");
   };
 
   const handlePostDiscussion = (e: React.FormEvent) => {
     e.preventDefault();
     if (!discussionMsg.trim()) return;
     addDiscussionMessage(event.id, discussionMsg);
-    setDiscussionMsg('');
+    setDiscussionMsg("");
   };
 
   const handleSaveRca = () => {
+    const cleanedWhys = whys.map((w) => w.trim()).filter(Boolean);
+    if (cleanedWhys.length === 0) {
+      addToast({
+        type: "warning",
+        title: "5 Whys Required",
+        description: "Enter at least one Why analysis step before saving RCA.",
+      });
+      return;
+    }
+    const parsedFactors = contributingFactorsText
+      .split(/\r?\n|,/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
     const rcaData: RootCauseAnalysis = {
       errorId: event.id,
       fiveWhys: whys.map((whyText, idx) => ({
         step: idx + 1,
         question: `Why Step ${idx + 1}`,
-        answer: whyText,
+        answer: whyText.trim(),
       })),
       fishboneCategory: selectedFishbone,
-      primaryCategory: primaryCause === 'Other' ? (otherPrimaryCause || 'Other') : primaryCause,
-      contributingFactors: [
-        'High ticket volume during shift surge',
-        'UI collapsed mandatory swift input element',
-      ],
+      primaryCategory:
+        primaryCause === "Other" ? otherPrimaryCause || "Other" : primaryCause,
+      contributingFactors: parsedFactors,
       recurrenceRisk: String(rcaRecurrence),
-      preventativeMeasure:
-        'Implement hard client-side form validation before submit is unlocked.',
+      preventativeMeasure: preventativeMeasure.trim(),
       completedBy: currentUser.name,
       completedAt: new Date().toISOString().substring(0, 16),
     };
@@ -341,28 +401,32 @@ export const ErrorDetailWorkspace: React.FC = () => {
       });
       if (data.fiveWhys && data.fiveWhys.length > 0) {
         setWhys(data.fiveWhys);
-        if (data.primaryRootCause) setPrimaryCause(data.primaryRootCause);
+        if (data.primaryRootCause || data.primary_cause) {
+          setPrimaryCause(data.primaryRootCause || data.primary_cause);
+        }
+        if (
+          Array.isArray(data.contributing_factors) &&
+          data.contributing_factors.length > 0
+        ) {
+          setContributingFactorsText(data.contributing_factors.join("\n"));
+        }
+        if (data.rationale && !preventativeMeasure.trim()) {
+          setPreventativeMeasure(data.rationale);
+        }
         addToast({
-          type: 'success',
-          title: 'AI Root Cause Generated',
-          description: '5 Whys and primary driver populated from Gemini QA model.',
+          type: "success",
+          title: "AI Root Cause Generated",
+          description:
+            "5 Whys and primary driver populated from Gemini QA model.",
         });
       }
     } catch (err) {
-      console.warn('AI RCA fallback:', err);
-      // Fallback local heuristic
-      setWhys([
-        `First Why: ${event.title} caused procedural deviation.`,
-        `Second Why: Employee followed outdated visual pattern from SOP ${event.sopId}.`,
-        `Third Why: Regional knowledge base matrix lacked the latest 2026 update.`,
-        `Fourth Why: Documentation release sync was delayed behind software release.`,
-        `Fifth Why: Change management workflow lacked mandatory QA sign-off gate.`,
-      ]);
-      setPrimaryCause('Process Gap');
+      console.warn("AI RCA unavailable:", err);
       addToast({
-        type: 'info',
-        title: 'Heuristic RCA Loaded',
-        description: 'Generated 5 Whys based on error profile.',
+        type: "warning",
+        title: "AI Root Cause Unavailable",
+        description:
+          "Live AI RCA endpoint failed. Complete the 5 Whys manually below.",
       });
     } finally {
       setAiRcaLoading(false);
@@ -373,22 +437,27 @@ export const ErrorDetailWorkspace: React.FC = () => {
     e.preventDefault();
     if (!newCapaTitle.trim()) return;
     const matchedOwner = (projectUsers || []).find(
-      (u: any) => u.id === newCapaOwner || u.name.toLowerCase() === newCapaOwner.trim().toLowerCase()
+      (u: any) =>
+        u.id === newCapaOwner ||
+        u.name.toLowerCase() === newCapaOwner.trim().toLowerCase(),
     );
-    const resolvedOwnerId = matchedOwner?.id || sessionData?.qems_user_id || newCapaOwner;
+    const resolvedOwnerId =
+      matchedOwner?.id || sessionData?.qems_user_id || newCapaOwner;
     addCorrectiveAction(event.id, {
       title: newCapaTitle,
-      description: newCapaMethod || 'Corrective action initiated from RCA findings.',
+      description:
+        newCapaMethod || "Corrective action initiated from RCA findings.",
       owner: resolvedOwnerId,
-      ownerRole: matchedOwner?.project_role || 'QA Auditor',
+      ownerRole: matchedOwner?.project_role || "QA Auditor",
       priority: event.severity,
       dueDate: newCapaDueDate,
-      status: 'Not Started',
-      type: newCapaType === 'Other' ? (otherCapaType || 'Other') : newCapaType,
-      verificationMethod: newCapaMethod || 'Peer audit verification sample of 10 cases',
-      evidenceRequired: ['Audit Log Sign-off', 'Process Verification Record'],
+      status: "Not Started",
+      type: newCapaType === "Other" ? otherCapaType || "Other" : newCapaType,
+      verificationMethod:
+        newCapaMethod || "Peer audit verification sample of 10 cases",
+      evidenceRequired: ["Audit Log Sign-off", "Process Verification Record"],
     });
-    setNewCapaTitle('');
+    setNewCapaTitle("");
     setIsAddingCapa(false);
   };
 
@@ -401,11 +470,13 @@ export const ErrorDetailWorkspace: React.FC = () => {
       reviewer: currentUser.name,
       completedDate: new Date().toISOString().substring(0, 10),
       errorRateBefore: 4.5,
-      errorRateAfter: effDecision === 'Effective' ? 0.2 : 3.8,
-      recurrenceRate: effDecision === 'Effective' ? 0.0 : 1.2,
-      comparisonPeriod: '30-Day Post-CAPA Window',
-      supportingEvidence: 'DOC-VERIFY-SAMPLE-120',
-      metricsObserved: effMetrics || '0 recurring errors observed in 30 days sampling (n=120).',
+      errorRateAfter: effDecision === "Effective" ? 0.2 : 3.8,
+      recurrenceRate: effDecision === "Effective" ? 0.0 : 1.2,
+      comparisonPeriod: "30-Day Post-CAPA Window",
+      supportingEvidence: "DOC-VERIFY-SAMPLE-120",
+      metricsObserved:
+        effMetrics ||
+        "0 recurring errors observed in 30 days sampling (n=120).",
       decision: effDecision,
       rationale: effRationale,
     });
@@ -424,7 +495,9 @@ export const ErrorDetailWorkspace: React.FC = () => {
         </button>
 
         <div className="flex items-center space-x-2">
-          <span className="text-xs text-qems-text-muted font-medium">Record ID:</span>
+          <span className="text-xs text-qems-text-muted font-medium">
+            Record ID:
+          </span>
           <span className="font-mono text-sm font-bold text-qems-brand-dark bg-qems-brand-light px-2 py-0.5 rounded border border-qems-brand ">
             {formatEventId(event)}
           </span>
@@ -456,18 +529,18 @@ export const ErrorDetailWorkspace: React.FC = () => {
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
           {steps.map((step, idx) => {
             const st = getStepStatus(idx);
-            const isDone = st === 'completed';
-            const isCurrent = st === 'current';
+            const isDone = st === "completed";
+            const isCurrent = st === "current";
 
             return (
               <div
                 key={step.label}
                 className={`p-2 rounded border text-xs transition ${
                   isCurrent
-                    ? 'bg-qems-brand-light border-indigo-300 ring-1 ring-indigo-500/30'
+                    ? "bg-qems-brand-light border-indigo-300 ring-1 ring-indigo-500/30"
                     : isDone
-                    ? 'bg-qems-success-bg/50 border-emerald-200 text-emerald-900 '
-                    : 'bg-qems-bg-surface border-qems-border opacity-60'
+                      ? "bg-qems-success-bg/50 border-emerald-200 text-emerald-900 "
+                      : "bg-qems-bg-surface border-qems-border opacity-60"
                 }`}
               >
                 <div className="flex items-center justify-between mb-1">
@@ -527,24 +600,36 @@ export const ErrorDetailWorkspace: React.FC = () => {
                 <span className="text-[10px] text-qems-text-disabled uppercase font-semibold block">
                   Employee Evaluated
                 </span>
-                <div className="font-semibold text-qems-text-primary mt-0.5">{event.employee}</div>
-                <div className="text-[11px] text-qems-text-muted ">{event.employeeRole}</div>
+                <div className="font-semibold text-qems-text-primary mt-0.5">
+                  {event.employee}
+                </div>
+                <div className="text-[11px] text-qems-text-muted ">
+                  {event.employeeRole}
+                </div>
               </div>
 
               <div>
                 <span className="text-[10px] text-qems-text-disabled uppercase font-semibold block">
                   Team / Business Unit
                 </span>
-                <div className="font-semibold text-qems-text-primary mt-0.5">{event.team}</div>
-                <div className="text-[11px] text-qems-text-muted ">Tenor: {event.tenor}</div>
+                <div className="font-semibold text-qems-text-primary mt-0.5">
+                  {event.team}
+                </div>
+                <div className="text-[11px] text-qems-text-muted ">
+                  Tenor: {event.tenor}
+                </div>
               </div>
 
               <div>
                 <span className="text-[10px] text-qems-text-disabled uppercase font-semibold block">
                   Process Area
                 </span>
-                <div className="font-semibold text-qems-text-primary mt-0.5">{event.processArea}</div>
-                <div className="text-[11px] font-mono text-qems-brand-dark ">{event.sopId}</div>
+                <div className="font-semibold text-qems-text-primary mt-0.5">
+                  {event.processArea}
+                </div>
+                <div className="text-[11px] font-mono text-qems-brand-dark ">
+                  {event.sopId}
+                </div>
               </div>
 
               <div>
@@ -574,13 +659,17 @@ export const ErrorDetailWorkspace: React.FC = () => {
                 <span className="text-[10px] font-bold text-emerald-800 uppercase block mb-1">
                   Expected Outcome
                 </span>
-                <p className="text-emerald-900 leading-snug text-xs">{event.expectedOutcome}</p>
+                <p className="text-emerald-900 leading-snug text-xs">
+                  {event.expectedOutcome}
+                </p>
               </div>
               <div className="p-2.5 rounded bg-qems-danger-bg/60 border border-rose-200 ">
                 <span className="text-[10px] font-bold text-rose-800 uppercase block mb-1">
                   Actual Outcome
                 </span>
-                <p className="text-rose-900 leading-snug text-xs">{event.actualOutcome}</p>
+                <p className="text-rose-900 leading-snug text-xs">
+                  {event.actualOutcome}
+                </p>
               </div>
             </div>
 
@@ -591,20 +680,23 @@ export const ErrorDetailWorkspace: React.FC = () => {
                   Financial Impact
                 </span>
                 <span className="font-mono font-bold text-qems-text-primary tabular-nums">
-                  {event.financialImpact !== undefined && event.financialImpact !== null
-                    ? (typeof event.financialImpact === 'number'
+                  {event.financialImpact !== undefined &&
+                  event.financialImpact !== null
+                    ? typeof event.financialImpact === "number"
                       ? `$${event.financialImpact.toLocaleString()}`
-                      : String(event.financialImpact).startsWith('$')
+                      : String(event.financialImpact).startsWith("$")
                         ? event.financialImpact
-                        : `$${event.financialImpact}`)
-                    : '$0'}
+                        : `$${event.financialImpact}`
+                    : "$0"}
                 </span>
               </div>
               <div>
                 <span className="text-[10px] text-qems-text-disabled block font-semibold">
                   Customer Impact
                 </span>
-                <span className="font-medium text-qems-text-primary ">{event.customerImpact}</span>
+                <span className="font-medium text-qems-text-primary ">
+                  {event.customerImpact}
+                </span>
               </div>
               <div>
                 <span className="text-[10px] text-qems-text-disabled block font-semibold">
@@ -612,11 +704,11 @@ export const ErrorDetailWorkspace: React.FC = () => {
                 </span>
                 <span
                   className={`font-semibold ${
-                    event.complianceImpact === 'Breach'
-                      ? 'text-qems-danger '
-                      : event.complianceImpact === 'At Risk'
-                      ? 'text-qems-warning '
-                      : 'text-qems-success '
+                    event.complianceImpact === "Breach"
+                      ? "text-qems-danger "
+                      : event.complianceImpact === "At Risk"
+                        ? "text-qems-warning "
+                        : "text-qems-success "
                   }`}
                 >
                   {event.complianceImpact}
@@ -651,7 +743,8 @@ export const ErrorDetailWorkspace: React.FC = () => {
                 </h3>
               </div>
               <div className="flex items-center space-x-2">
-                {(hasPermission('EDIT_QUALITY_EVENT') || hasPermission('CREATE_QUALITY_EVENT')) && (
+                {(hasPermission("EDIT_QUALITY_EVENT") ||
+                  hasPermission("CREATE_QUALITY_EVENT")) && (
                   <>
                     <input
                       ref={evidenceInputRef}
@@ -660,7 +753,9 @@ export const ErrorDetailWorkspace: React.FC = () => {
                       accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.csv,.txt,.doc,.docx,.xlsx,.mp3,.wav,.m4a,.ogg,.webm"
                       className="hidden"
                       onChange={async (e) => {
-                        const files = e.target.files ? Array.from(e.target.files) : [];
+                        const files = e.target.files
+                          ? Array.from(e.target.files)
+                          : [];
                         if (files.length === 0) return;
                         setIsUploadingEvidence(true);
                         let uploadedCount = 0;
@@ -669,21 +764,26 @@ export const ErrorDetailWorkspace: React.FC = () => {
                             await evidenceApi.upload(event.id, file, file.name);
                             uploadedCount++;
                           }
-                          await queryClient.invalidateQueries({ queryKey: ['events'] });
+                          await queryClient.invalidateQueries({
+                            queryKey: ["events"],
+                          });
                           addToast({
-                            type: 'success',
-                            title: 'Evidence Uploaded',
+                            type: "success",
+                            title: "Evidence Uploaded",
                             description: `${uploadedCount} file(s) stored cleanly in Supabase.`,
                           });
                         } catch (err: any) {
                           addToast({
-                            type: 'error',
-                            title: 'Upload Failed',
-                            description: err?.response?.data?.detail || 'Could not upload evidence file.',
+                            type: "error",
+                            title: "Upload Failed",
+                            description:
+                              err?.response?.data?.detail ||
+                              "Could not upload evidence file.",
                           });
                         } finally {
                           setIsUploadingEvidence(false);
-                          if (evidenceInputRef.current) evidenceInputRef.current.value = '';
+                          if (evidenceInputRef.current)
+                            evidenceInputRef.current.value = "";
                         }
                       }}
                     />
@@ -694,18 +794,23 @@ export const ErrorDetailWorkspace: React.FC = () => {
                       className="px-2 py-1 rounded bg-qems-brand-light text-qems-brand-dark border border-qems-brand hover:bg-indigo-100 text-[11px] font-semibold inline-flex items-center space-x-1 transition disabled:opacity-60"
                     >
                       <Upload className="w-3 h-3" />
-                      <span>{isUploadingEvidence ? 'Uploading...' : 'Upload File'}</span>
+                      <span>
+                        {isUploadingEvidence ? "Uploading..." : "Upload File"}
+                      </span>
                     </button>
                   </>
                 )}
-                <span className="text-[10px] text-qems-text-disabled font-mono hidden sm:inline">Chain of Custody Verified</span>
+                <span className="text-[10px] text-qems-text-disabled font-mono hidden sm:inline">
+                  Chain of Custody Verified
+                </span>
               </div>
             </div>
 
             <div className="space-y-2">
               {(event.evidence || []).length === 0 && (
                 <div className="text-xs text-qems-text-muted py-3 text-center border border-dashed border-qems-border rounded">
-                  No evidence files attached yet. Upload images, PDFs, documents, or audio recordings.
+                  No evidence files attached yet. Upload images, PDFs,
+                  documents, or audio recordings.
                 </div>
               )}
               {(event.evidence || []).map((evItem) => (
@@ -715,28 +820,38 @@ export const ErrorDetailWorkspace: React.FC = () => {
                 >
                   <div className="flex items-center justify-between text-xs gap-2">
                     <div className="flex items-center space-x-2 min-w-0">
-                      {evItem.type === 'audio' ? (
+                      {evItem.type === "audio" ? (
                         <Volume2 className="w-4 h-4 text-qems-brand-dark shrink-0" />
-                      ) : evItem.type === 'screenshot' ? (
+                      ) : evItem.type === "screenshot" ? (
                         <FileCode className="w-4 h-4 text-qems-success shrink-0" />
                       ) : (
                         <FileSpreadsheet className="w-4 h-4 text-qems-warning shrink-0" />
                       )}
-                      <span className="font-semibold text-qems-text-primary truncate">{evItem.fileName}</span>
+                      <span className="font-semibold text-qems-text-primary truncate">
+                        {evItem.fileName}
+                      </span>
                     </div>
                     <div className="flex items-center space-x-2 shrink-0">
-                      <span className="text-[10px] text-qems-text-disabled font-mono">{evItem.fileSize}</span>
+                      <span className="text-[10px] text-qems-text-disabled font-mono">
+                        {evItem.fileSize}
+                      </span>
                       <button
                         type="button"
                         onClick={async () => {
                           try {
-                            const url = await evidenceApi.getDownloadUrl(event.id, evItem.id, true);
-                            window.open(url, '_blank', 'noopener,noreferrer');
+                            const url = await evidenceApi.getDownloadUrl(
+                              event.id,
+                              evItem.id,
+                              true,
+                            );
+                            window.open(url, "_blank", "noopener,noreferrer");
                           } catch (err: any) {
                             addToast({
-                              type: 'error',
-                              title: 'Preview Failed',
-                              description: err?.response?.data?.detail || `Unable to open ${evItem.fileName}.`,
+                              type: "error",
+                              title: "Preview Failed",
+                              description:
+                                err?.response?.data?.detail ||
+                                `Unable to open ${evItem.fileName}.`,
                             });
                           }
                         }}
@@ -750,13 +865,19 @@ export const ErrorDetailWorkspace: React.FC = () => {
                         type="button"
                         onClick={async () => {
                           try {
-                            const url = await evidenceApi.getDownloadUrl(event.id, evItem.id, false);
-                            window.open(url, '_blank', 'noopener,noreferrer');
+                            const url = await evidenceApi.getDownloadUrl(
+                              event.id,
+                              evItem.id,
+                              false,
+                            );
+                            window.open(url, "_blank", "noopener,noreferrer");
                           } catch (err: any) {
                             addToast({
-                              type: 'error',
-                              title: 'Download Failed',
-                              description: err?.response?.data?.detail || `Unable to download ${evItem.fileName}.`,
+                              type: "error",
+                              title: "Download Failed",
+                              description:
+                                err?.response?.data?.detail ||
+                                `Unable to download ${evItem.fileName}.`,
                             });
                           }
                         }}
@@ -770,22 +891,36 @@ export const ErrorDetailWorkspace: React.FC = () => {
                   </div>
 
                   {/* Audio Player */}
-                  {evItem.type === 'audio' && (
-                    audioUrls[evItem.id] ? (
-                      <audio controls autoPlay src={audioUrls[evItem.id]} className="w-full h-8" />
+                  {evItem.type === "audio" &&
+                    (audioUrls[evItem.id] ? (
+                      <audio
+                        controls
+                        autoPlay
+                        src={audioUrls[evItem.id]}
+                        className="w-full h-8"
+                      />
                     ) : (
                       <div className="bg-slate-900 rounded-md p-2.5 text-white flex items-center space-x-3">
                         <button
                           type="button"
                           onClick={async () => {
                             try {
-                              const url = await evidenceApi.getDownloadUrl(event.id, evItem.id, true);
-                              setAudioUrls((prev) => ({ ...prev, [evItem.id]: url }));
+                              const url = await evidenceApi.getDownloadUrl(
+                                event.id,
+                                evItem.id,
+                                true,
+                              );
+                              setAudioUrls((prev) => ({
+                                ...prev,
+                                [evItem.id]: url,
+                              }));
                             } catch (err: any) {
                               addToast({
-                                type: 'error',
-                                title: 'Playback Failed',
-                                description: err?.response?.data?.detail || `Unable to load audio for ${evItem.fileName}.`,
+                                type: "error",
+                                title: "Playback Failed",
+                                description:
+                                  err?.response?.data?.detail ||
+                                  `Unable to load audio for ${evItem.fileName}.`,
                               });
                             }
                           }}
@@ -800,28 +935,35 @@ export const ErrorDetailWorkspace: React.FC = () => {
                             <span>{evItem.fileSize}</span>
                           </div>
                           <div className="flex items-center space-x-0.5 h-4">
-                            {[3, 8, 12, 6, 14, 20, 16, 10, 8, 15, 22, 18, 12, 9, 5, 14, 19, 21, 15, 9, 4].map(
-                              (h, idx) => (
-                                <div
-                                  key={idx}
-                                  className={`w-1 rounded-full ${
-                                    idx >= 8 && idx <= 12 ? 'bg-amber-400' : 'bg-slate-600'
-                                  }`}
-                                  style={{ height: `${h}px` }}
-                                />
-                              )
-                            )}
+                            {[
+                              3, 8, 12, 6, 14, 20, 16, 10, 8, 15, 22, 18, 12, 9,
+                              5, 14, 19, 21, 15, 9, 4,
+                            ].map((h, idx) => (
+                              <div
+                                key={idx}
+                                className={`w-1 rounded-full ${
+                                  idx >= 8 && idx <= 12
+                                    ? "bg-amber-400"
+                                    : "bg-slate-600"
+                                }`}
+                                style={{ height: `${h}px` }}
+                              />
+                            ))}
                           </div>
                         </div>
                       </div>
-                    )
-                  )}
+                    ))}
 
                   {/* Highlighting transcript text */}
                   {evItem.highlightTimestamp && (
                     <div className="text-[11px] bg-qems-bg-white p-2 rounded border border-qems-border font-mono text-qems-text-secondary ">
-                      <span className="text-qems-danger font-bold">[{evItem.highlightTimestamp}]</span>{' '}
-                      <em>"...proceeding with direct wire credit to clearing acct 8820..."</em>
+                      <span className="text-qems-danger font-bold">
+                        [{evItem.highlightTimestamp}]
+                      </span>{" "}
+                      <em>
+                        "...proceeding with direct wire credit to clearing acct
+                        8820..."
+                      </em>
                     </div>
                   )}
 
@@ -841,11 +983,11 @@ export const ErrorDetailWorkspace: React.FC = () => {
           <div className="bg-qems-bg-white border border-qems-border rounded-lg overflow-hidden">
             <div className="flex border-b border-qems-border bg-qems-bg-surface/70 text-xs font-semibold">
               <button
-                onClick={() => setActiveTab('rebuttal')}
+                onClick={() => setActiveTab("rebuttal")}
                 className={`flex-1 py-2.5 px-2 flex items-center justify-center space-x-1.5 border-b-2 transition ${
-                  activeTab === 'rebuttal'
-                    ? 'border-qems-brand-dark text-qems-brand-dark bg-qems-bg-white '
-                    : 'border-transparent text-qems-text-muted hover:text-qems-text-primary :text-slate-200'
+                  activeTab === "rebuttal"
+                    ? "border-qems-brand-dark text-qems-brand-dark bg-qems-bg-white "
+                    : "border-transparent text-qems-text-muted hover:text-qems-text-primary :text-slate-200"
                 }`}
               >
                 <MessageSquareWarning className="w-4 h-4 hidden sm:block" />
@@ -856,11 +998,11 @@ export const ErrorDetailWorkspace: React.FC = () => {
               </button>
 
               <button
-                onClick={() => setActiveTab('communication')}
+                onClick={() => setActiveTab("communication")}
                 className={`flex-1 py-2.5 px-2 flex items-center justify-center space-x-1.5 border-b-2 transition ${
-                  activeTab === 'communication'
-                    ? 'border-qems-brand-dark text-qems-brand-dark bg-qems-bg-white '
-                    : 'border-transparent text-qems-text-muted hover:text-qems-text-primary :text-slate-200'
+                  activeTab === "communication"
+                    ? "border-qems-brand-dark text-qems-brand-dark bg-qems-bg-white "
+                    : "border-transparent text-qems-text-muted hover:text-qems-text-primary :text-slate-200"
                 }`}
               >
                 <MessageSquareWarning className="w-4 h-4 hidden sm:block" />
@@ -868,36 +1010,40 @@ export const ErrorDetailWorkspace: React.FC = () => {
               </button>
 
               <button
-                onClick={() => setActiveTab('rca')}
+                onClick={() => setActiveTab("rca")}
                 className={`flex-1 py-2.5 px-2 flex items-center justify-center space-x-1.5 border-b-2 transition ${
-                  activeTab === 'rca'
-                    ? 'border-qems-brand-dark text-qems-brand-dark bg-qems-bg-white '
-                    : 'border-transparent text-qems-text-muted hover:text-qems-text-primary :text-slate-200'
+                  activeTab === "rca"
+                    ? "border-qems-brand-dark text-qems-brand-dark bg-qems-bg-white "
+                    : "border-transparent text-qems-text-muted hover:text-qems-text-primary :text-slate-200"
                 }`}
               >
                 <GitFork className="w-4 h-4" />
                 <span>Root Cause (RCA)</span>
-                {event.rca && <Check className="w-3.5 h-3.5 text-qems-success ml-0.5" />}
+                {event.rca && (
+                  <Check className="w-3.5 h-3.5 text-qems-success ml-0.5" />
+                )}
               </button>
 
               <button
-                onClick={() => setActiveTab('capa')}
+                onClick={() => setActiveTab("capa")}
                 className={`flex-1 py-2.5 px-3 flex items-center justify-center space-x-1.5 border-b-2 transition ${
-                  activeTab === 'capa'
-                    ? 'border-qems-brand-dark text-qems-brand-dark bg-qems-bg-white '
-                    : 'border-transparent text-qems-text-muted hover:text-qems-text-primary :text-slate-200'
+                  activeTab === "capa"
+                    ? "border-qems-brand-dark text-qems-brand-dark bg-qems-bg-white "
+                    : "border-transparent text-qems-text-muted hover:text-qems-text-primary :text-slate-200"
                 }`}
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Corrective Actions ({event.correctiveActions.length})</span>
+                <span>
+                  Corrective Actions ({event.correctiveActions.length})
+                </span>
               </button>
 
               <button
-                onClick={() => setActiveTab('audit')}
+                onClick={() => setActiveTab("audit")}
                 className={`flex-1 py-2.5 px-3 flex items-center justify-center space-x-1.5 border-b-2 transition ${
-                  activeTab === 'audit'
-                    ? 'border-qems-brand-dark text-qems-brand-dark bg-qems-bg-white '
-                    : 'border-transparent text-qems-text-muted hover:text-qems-text-primary :text-slate-200'
+                  activeTab === "audit"
+                    ? "border-qems-brand-dark text-qems-brand-dark bg-qems-bg-white "
+                    : "border-transparent text-qems-text-muted hover:text-qems-text-primary :text-slate-200"
                 }`}
               >
                 <History className="w-4 h-4" />
@@ -907,14 +1053,14 @@ export const ErrorDetailWorkspace: React.FC = () => {
 
             <div className="p-4 flex-1 flex flex-col overflow-hidden h-[600px]">
               {/* TAB 0: COMMUNICATION */}
-              {activeTab === 'communication' && (
+              {activeTab === "communication" && (
                 <div className="h-full border border-qems-border rounded-lg overflow-hidden">
                   <EventCommunication eventId={event.id} />
                 </div>
               )}
 
               {/* TAB 1: REBUTTAL & DISPUTE */}
-              {activeTab === 'rebuttal' && (
+              {activeTab === "rebuttal" && (
                 <div className="space-y-4">
                   {/* Current Rebuttal Status Banner */}
                   {event.rebuttal ? (
@@ -924,11 +1070,13 @@ export const ErrorDetailWorkspace: React.FC = () => {
                           <MessageSquareWarning className="w-5 h-5 text-qems-warning " />
                           <div>
                             <span className="text-xs font-bold text-amber-900 ">
-                              Active Rebuttal Filed by {event.rebuttal.submittedBy}
+                              Active Rebuttal Filed by{" "}
+                              {event.rebuttal.submittedBy}
                             </span>
                             <div className="text-[11px] text-qems-warning-dark ">
-                              Dispute Grounds: <strong>{event.rebuttal.category}</strong> • Submitted{' '}
-                              {event.rebuttal.submittedAt}
+                              Dispute Grounds:{" "}
+                              <strong>{event.rebuttal.category}</strong> •
+                              Submitted {event.rebuttal.submittedAt}
                             </div>
                           </div>
                         </div>
@@ -946,11 +1094,12 @@ export const ErrorDetailWorkspace: React.FC = () => {
                         <div className="mt-3 p-3 bg-qems-bg-white rounded border border-qems-brand space-y-1.5 text-xs">
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-indigo-900 ">
-                              QA Arbitration Decision: {event.rebuttal.qaResponse.decision}
+                              QA Arbitration Decision:{" "}
+                              {event.rebuttal.qaResponse.decision}
                             </span>
                             <span className="text-[10px] text-qems-text-disabled font-mono">
-                              Assessed by {event.rebuttal.qaResponse.assessedBy} @{' '}
-                              {event.rebuttal.qaResponse.assessedAt}
+                              Assessed by {event.rebuttal.qaResponse.assessedBy}{" "}
+                              @ {event.rebuttal.qaResponse.assessedAt}
                             </span>
                           </div>
                           <p className="text-qems-text-secondary leading-snug">
@@ -969,37 +1118,56 @@ export const ErrorDetailWorkspace: React.FC = () => {
                             No Active Dispute on File
                           </h3>
                           <p className="text-[11px] text-qems-text-muted ">
-                            Frontline Employees have a 24-hour SLA window to submit a
-                            formal rebuttal.
+                            Frontline Employees have a 24-hour SLA window to
+                            submit a formal rebuttal.
                           </p>
                         </div>
                       </div>
 
                       {/* Submit Rebuttal Form */}
-                      <form onSubmit={handleRebuttalSubmit} className="space-y-3 pt-2">
+                      <form
+                        onSubmit={handleRebuttalSubmit}
+                        className="space-y-3 pt-2"
+                      >
                         <div>
                           <label className="block text-xs font-semibold text-qems-text-secondary mb-1">
                             Dispute Grounds / Category
                           </label>
                           <select
                             value={disputeCategory}
-                            onChange={(e) => setDisputeCategory(e.target.value as DisputeCategory)}
+                            onChange={(e) =>
+                              setDisputeCategory(
+                                e.target.value as DisputeCategory,
+                              )
+                            }
                             className="w-full px-2.5 py-1.5 bg-qems-bg-white border border-qems-border rounded text-xs text-qems-text-primary "
                           >
                             <option value="SOP Ambiguity">SOP Ambiguity</option>
-                            <option value="System UI Error">System UI Error / Tool Glitch</option>
-                            <option value="Training Gap">Training Gap / Misaligned Guidance</option>
-                            <option value="Evidence Discrepancy">Evidence Discrepancy</option>
-                            <option value="Customer-Induced Error">Customer-Induced Error</option>
-                            <option value="Policy Change Latency">Policy Change Latency</option>
+                            <option value="System UI Error">
+                              System UI Error / Tool Glitch
+                            </option>
+                            <option value="Training Gap">
+                              Training Gap / Misaligned Guidance
+                            </option>
+                            <option value="Evidence Discrepancy">
+                              Evidence Discrepancy
+                            </option>
+                            <option value="Customer-Induced Error">
+                              Customer-Induced Error
+                            </option>
+                            <option value="Policy Change Latency">
+                              Policy Change Latency
+                            </option>
                             <option value="Other">Other (Specify)</option>
                           </select>
-                          {disputeCategory === 'Other' && (
+                          {disputeCategory === "Other" && (
                             <input
                               type="text"
                               placeholder="Specify dispute category..."
                               value={otherDisputeCategory}
-                              onChange={(e) => setOtherDisputeCategory(e.target.value)}
+                              onChange={(e) =>
+                                setOtherDisputeCategory(e.target.value)
+                              }
                               className="w-full mt-2 px-2.5 py-1.5 bg-qems-bg-white border border-qems-border rounded text-xs text-qems-text-primary placeholder-slate-400 focus:outline-none focus:border-qems-brand"
                             />
                           )}
@@ -1013,7 +1181,9 @@ export const ErrorDetailWorkspace: React.FC = () => {
                             rows={3}
                             placeholder="Detail why this quality defect should be overturned or adjusted based on SOP, system logs, or customer behavior..."
                             value={disputeExplanation}
-                            onChange={(e) => setDisputeExplanation(e.target.value)}
+                            onChange={(e) =>
+                              setDisputeExplanation(e.target.value)
+                            }
                             className="w-full px-2.5 py-1.5 bg-qems-bg-white border border-qems-border rounded text-xs text-qems-text-primary placeholder-slate-400 focus:outline-none focus:border-qems-brand"
                           />
                         </div>
@@ -1032,9 +1202,9 @@ export const ErrorDetailWorkspace: React.FC = () => {
                   )}
 
                   {/* QA Arbitration Action Form (if pending QA Review or Rebuttal Pending) */}
-                  {hasPermission('canReviewRebuttal') &&
+                  {hasPermission("canReviewRebuttal") &&
                     event.rebuttal &&
-                    event.rebuttal.status === 'Pending QA' && (
+                    event.rebuttal.status === "Pending QA" && (
                       <div className="bg-qems-brand-light/60 border border-qems-brand rounded-lg p-3.5 space-y-3">
                         <div className="flex items-center space-x-2">
                           <ShieldCheck className="w-5 h-5 text-qems-brand-dark " />
@@ -1043,23 +1213,42 @@ export const ErrorDetailWorkspace: React.FC = () => {
                               QA Arbitration & Dispute Adjudication
                             </h3>
                             <p className="text-[11px] text-qems-brand-dark ">
-                              Assess employee claims objectively against SOP {event.sopId} and system
-                              logs.
+                              Assess employee claims objectively against SOP{" "}
+                              {event.sopId} and system logs.
                             </p>
                           </div>
                         </div>
 
-                        <form onSubmit={handleQaDecisionSubmit} className="space-y-3 pt-2">
+                        <form
+                          onSubmit={handleQaDecisionSubmit}
+                          className="space-y-3 pt-2"
+                        >
                           <div>
                             <label className="block text-xs font-semibold text-qems-text-secondary mb-1">
                               Arbitration Determination
                             </label>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                               {[
-                                { id: 'Overturn', label: 'Overturn Error', color: 'emerald' },
-                                { id: 'Accept Error', label: 'Upheld Finding', color: 'rose' },
-                                { id: 'Partially Accept', label: 'Partial Accept', color: 'amber' },
-                                { id: 'Escalate', label: 'Escalate to Mgr', color: 'purple' },
+                                {
+                                  id: "Overturn",
+                                  label: "Overturn Error",
+                                  color: "emerald",
+                                },
+                                {
+                                  id: "Accept Error",
+                                  label: "Upheld Finding",
+                                  color: "rose",
+                                },
+                                {
+                                  id: "Partially Accept",
+                                  label: "Partial Accept",
+                                  color: "amber",
+                                },
+                                {
+                                  id: "Escalate",
+                                  label: "Escalate to Mgr",
+                                  color: "purple",
+                                },
                               ].map((opt) => (
                                 <button
                                   type="button"
@@ -1067,8 +1256,8 @@ export const ErrorDetailWorkspace: React.FC = () => {
                                   onClick={() => setQaDecision(opt.id as any)}
                                   className={`py-1.5 px-2 rounded text-xs font-semibold border transition ${
                                     qaDecision === opt.id
-                                      ? 'bg-qems-brand text-white border-qems-brand-dark'
-                                      : 'bg-qems-bg-white text-qems-text-secondary border-qems-border hover:bg-qems-bg-surface :bg-slate-700'
+                                      ? "bg-qems-brand text-white border-qems-brand-dark"
+                                      : "bg-qems-bg-white text-qems-text-secondary border-qems-border hover:bg-qems-bg-surface :bg-slate-700"
                                   }`}
                                 >
                                   {opt.label}
@@ -1118,7 +1307,9 @@ export const ErrorDetailWorkspace: React.FC = () => {
                         >
                           <div className="flex items-center justify-between">
                             <div className="flex items-center space-x-2">
-                              <span className="font-bold text-qems-text-primary ">{msg.author}</span>
+                              <span className="font-bold text-qems-text-primary ">
+                                {msg.author}
+                              </span>
                               <span className="text-[10px] px-1.5 py-0.2 rounded bg-qems-brand-light text-qems-brand-dark font-semibold border border-qems-brand ">
                                 {msg.authorRole}
                               </span>
@@ -1127,13 +1318,18 @@ export const ErrorDetailWorkspace: React.FC = () => {
                               {msg.timestamp}
                             </span>
                           </div>
-                          <p className="text-qems-text-secondary leading-relaxed">{msg.message}</p>
+                          <p className="text-qems-text-secondary leading-relaxed">
+                            {msg.message}
+                          </p>
                         </div>
                       ))}
                     </div>
 
                     {/* Add reply */}
-                    <form onSubmit={handlePostDiscussion} className="flex items-center space-x-2">
+                    <form
+                      onSubmit={handlePostDiscussion}
+                      className="flex items-center space-x-2"
+                    >
                       <input
                         type="text"
                         placeholder="Add comment, coaching note, or evidence reference..."
@@ -1154,7 +1350,7 @@ export const ErrorDetailWorkspace: React.FC = () => {
               )}
 
               {/* TAB 2: ROOT CAUSE ANALYSIS (RCA) */}
-              {activeTab === 'rca' && (
+              {activeTab === "rca" && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
@@ -1162,7 +1358,8 @@ export const ErrorDetailWorkspace: React.FC = () => {
                         Root Cause Investigation (5 Whys & Ishikawa Fishbone)
                       </h3>
                       <p className="text-[11px] text-qems-text-muted mt-0.5">
-                        Drill down to systemic failures rather than attributing fault to individuals.
+                        Drill down to systemic failures rather than attributing
+                        fault to individuals.
                       </p>
                     </div>
 
@@ -1174,7 +1371,9 @@ export const ErrorDetailWorkspace: React.FC = () => {
                       className="px-2.5 py-1.5 bg-qems-brand-light hover:bg-qems-brand-light :bg-indigo-900/60 border border-qems-brand text-qems-brand-dark rounded text-xs font-semibold flex items-center space-x-1.5 transition"
                     >
                       <Sparkles className="w-3.5 h-3.5 text-qems-brand-dark " />
-                      <span>{aiRcaLoading ? 'Analyzing...' : 'AI RCA Assistant'}</span>
+                      <span>
+                        {aiRcaLoading ? "Analyzing..." : "AI RCA Assistant"}
+                      </span>
                     </button>
                   </div>
 
@@ -1186,12 +1385,12 @@ export const ErrorDetailWorkspace: React.FC = () => {
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                       {(
                         [
-                          'People',
-                          'Process',
-                          'System',
-                          'Environment',
-                          'Management',
-                          'Material',
+                          "People",
+                          "Process",
+                          "System",
+                          "Environment",
+                          "Management",
+                          "Material",
                         ] as FishboneCategory[]
                       ).map((cat) => (
                         <button
@@ -1200,8 +1399,8 @@ export const ErrorDetailWorkspace: React.FC = () => {
                           onClick={() => setSelectedFishbone(cat)}
                           className={`py-1.5 px-2 rounded text-xs font-semibold border text-center transition ${
                             selectedFishbone === cat
-                              ? 'bg-qems-brand text-white border-qems-brand-dark'
-                              : 'bg-qems-bg-white text-qems-text-secondary border-qems-border hover:bg-qems-bg-surface :bg-slate-700'
+                              ? "bg-qems-brand text-white border-qems-brand-dark"
+                              : "bg-qems-bg-white text-qems-text-secondary border-qems-border hover:bg-qems-bg-surface :bg-slate-700"
                           }`}
                         >
                           {cat}
@@ -1249,13 +1448,19 @@ export const ErrorDetailWorkspace: React.FC = () => {
                       >
                         <option value="SOP Ambiguity">SOP Ambiguity</option>
                         <option value="Process Gap">Process Gap</option>
-                        <option value="System Issue">System UI / Infrastructure Glitch</option>
+                        <option value="System Issue">
+                          System UI / Infrastructure Glitch
+                        </option>
                         <option value="Training Gap">Training Gap</option>
-                        <option value="Cognitive Overload">Surge Volume / Cognitive Fatigue</option>
-                        <option value="Tool Misconfiguration">Tool Misconfiguration</option>
+                        <option value="Cognitive Overload">
+                          Surge Volume / Cognitive Fatigue
+                        </option>
+                        <option value="Tool Misconfiguration">
+                          Tool Misconfiguration
+                        </option>
                         <option value="Other">Other (Specify)</option>
                       </select>
-                      {primaryCause === 'Other' && (
+                      {primaryCause === "Other" && (
                         <input
                           type="text"
                           placeholder="Specify primary root cause..."
@@ -1279,15 +1484,42 @@ export const ErrorDetailWorkspace: React.FC = () => {
                             className={`flex-1 py-1.5 rounded font-mono text-xs font-bold border transition ${
                               rcaRecurrence === num
                                 ? num >= 4
-                                  ? 'bg-qems-danger text-white border-rose-600'
-                                  : 'bg-qems-brand text-white border-qems-brand-dark'
-                                : 'bg-qems-bg-white text-qems-text-secondary border-qems-border hover:bg-qems-bg-surface :bg-slate-700'
+                                  ? "bg-qems-danger text-white border-rose-600"
+                                  : "bg-qems-brand text-white border-qems-brand-dark"
+                                : "bg-qems-bg-white text-qems-text-secondary border-qems-border hover:bg-qems-bg-surface :bg-slate-700"
                             }`}
                           >
                             {num}
                           </button>
                         ))}
                       </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-qems-text-secondary mb-1">
+                        Contributing Factors (one per line)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={contributingFactorsText}
+                        onChange={(e) =>
+                          setContributingFactorsText(e.target.value)
+                        }
+                        placeholder="Document contributing environmental, system, or operational factors..."
+                        className="w-full px-2.5 py-1.5 bg-qems-bg-surface border border-qems-border rounded text-xs text-qems-text-primary placeholder-slate-400 focus:bg-qems-bg-white focus:outline-none focus:border-qems-brand"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-qems-text-secondary mb-1">
+                        Preventative Measure
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={preventativeMeasure}
+                        onChange={(e) => setPreventativeMeasure(e.target.value)}
+                        placeholder="Describe systemic preventative control to eliminate recurrence..."
+                        className="w-full px-2.5 py-1.5 bg-qems-bg-surface border border-qems-border rounded text-xs text-qems-text-primary placeholder-slate-400 focus:bg-qems-bg-white focus:outline-none focus:border-qems-brand"
+                      />
                     </div>
                   </div>
 
@@ -1305,7 +1537,7 @@ export const ErrorDetailWorkspace: React.FC = () => {
               )}
 
               {/* TAB 3: CORRECTIVE ACTIONS (CAPA) */}
-              {activeTab === 'capa' && (
+              {activeTab === "capa" && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
@@ -1313,7 +1545,8 @@ export const ErrorDetailWorkspace: React.FC = () => {
                         Corrective & Preventative Actions (CAPA)
                       </h3>
                       <p className="text-[11px] text-qems-text-muted mt-0.5">
-                        Track concrete procedural remediations with scheduled effectiveness reviews.
+                        Track concrete procedural remediations with scheduled
+                        effectiveness reviews.
                       </p>
                     </div>
 
@@ -1333,7 +1566,9 @@ export const ErrorDetailWorkspace: React.FC = () => {
                       className="p-3.5 rounded-lg border border-qems-brand bg-qems-brand-light/40 space-y-3 text-xs"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-indigo-900 ">New Corrective Action Item</span>
+                        <span className="font-bold text-indigo-900 ">
+                          New Corrective Action Item
+                        </span>
                         <button
                           type="button"
                           onClick={() => setIsAddingCapa(false)}
@@ -1359,20 +1594,32 @@ export const ErrorDetailWorkspace: React.FC = () => {
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <div>
-                          <label className="block font-semibold text-qems-text-secondary mb-1">Type</label>
+                          <label className="block font-semibold text-qems-text-secondary mb-1">
+                            Type
+                          </label>
                           <select
                             value={newCapaType}
-                            onChange={(e) => setNewCapaType(e.target.value as any)}
+                            onChange={(e) =>
+                              setNewCapaType(e.target.value as any)
+                            }
                             className="w-full px-2 py-1.5 bg-qems-bg-white border border-qems-border rounded text-qems-text-primary "
                           >
-                            <option value="System Validation">System Validation Rule</option>
+                            <option value="System Validation">
+                              System Validation Rule
+                            </option>
                             <option value="SOP Revision">SOP Revision</option>
-                            <option value="Training Module">Training Module</option>
-                            <option value="Coaching Session">1-on-1 Coaching</option>
-                            <option value="Process Checkpoint">Process Checkpoint</option>
+                            <option value="Training Module">
+                              Training Module
+                            </option>
+                            <option value="Coaching Session">
+                              1-on-1 Coaching
+                            </option>
+                            <option value="Process Checkpoint">
+                              Process Checkpoint
+                            </option>
                             <option value="Other">Other (Specify)</option>
                           </select>
-                          {newCapaType === 'Other' && (
+                          {newCapaType === "Other" && (
                             <input
                               type="text"
                               placeholder="Specify CAPA type..."
@@ -1383,7 +1630,9 @@ export const ErrorDetailWorkspace: React.FC = () => {
                           )}
                         </div>
                         <div>
-                          <label className="block font-semibold text-qems-text-secondary mb-1">Owner</label>
+                          <label className="block font-semibold text-qems-text-secondary mb-1">
+                            Owner
+                          </label>
                           <input
                             type="text"
                             value={newCapaOwner}
@@ -1392,7 +1641,9 @@ export const ErrorDetailWorkspace: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <label className="block font-semibold text-qems-text-secondary mb-1">Due Date</label>
+                          <label className="block font-semibold text-qems-text-secondary mb-1">
+                            Due Date
+                          </label>
                           <input
                             type="date"
                             value={newCapaDueDate}
@@ -1435,9 +1686,11 @@ export const ErrorDetailWorkspace: React.FC = () => {
 
                   {/* Actions List */}
                   <div className="space-y-2">
-                    {(!event.correctiveActions || event.correctiveActions.length === 0) ? (
+                    {!event.correctiveActions ||
+                    event.correctiveActions.length === 0 ? (
                       <div className="p-6 text-center text-xs text-qems-text-disabled border border-dashed border-qems-border rounded">
-                        No corrective actions registered yet. Click "+ Add CAPA" above.
+                        No corrective actions registered yet. Click "+ Add CAPA"
+                        above.
                       </div>
                     ) : (
                       (event.correctiveActions || []).map((action) => (
@@ -1451,11 +1704,19 @@ export const ErrorDetailWorkspace: React.FC = () => {
                                 <span className="font-mono text-xs font-bold text-qems-brand-dark ">
                                   {action.id}
                                 </span>
-                                <span className="font-semibold text-qems-text-primary ">{action.title}</span>
+                                <span className="font-semibold text-qems-text-primary ">
+                                  {action.title}
+                                </span>
                               </div>
                               <div className="text-[11px] text-qems-text-muted mt-0.5">
-                                Type: <strong className="text-qems-text-secondary ">{action.type}</strong> • Owner: {action.owner} • Due:{' '}
-                                <strong className="font-mono text-qems-text-secondary ">{action.dueDate}</strong>
+                                Type:{" "}
+                                <strong className="text-qems-text-secondary ">
+                                  {action.type}
+                                </strong>{" "}
+                                • Owner: {action.owner} • Due:{" "}
+                                <strong className="font-mono text-qems-text-secondary ">
+                                  {action.dueDate}
+                                </strong>
                               </div>
                             </div>
 
@@ -1466,15 +1727,15 @@ export const ErrorDetailWorkspace: React.FC = () => {
                                 updateCorrectiveActionStatus(
                                   event.id,
                                   action.id,
-                                  e.target.value as any
+                                  e.target.value as any,
                                 )
                               }
                               className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
-                                action.status === 'Completed'
-                                  ? 'bg-qems-success-bg text-emerald-800 border-emerald-300 '
-                                  : action.status === 'In Progress'
-                                  ? 'bg-blue-50 text-blue-800 border-blue-300 '
-                                  : 'bg-qems-bg-surface text-qems-text-secondary border-qems-border '
+                                action.status === "Completed"
+                                  ? "bg-qems-success-bg text-emerald-800 border-emerald-300 "
+                                  : action.status === "In Progress"
+                                    ? "bg-blue-50 text-blue-800 border-blue-300 "
+                                    : "bg-qems-bg-surface text-qems-text-secondary border-qems-border "
                               }`}
                             >
                               <option value="Not Started">Not Started</option>
@@ -1486,7 +1747,10 @@ export const ErrorDetailWorkspace: React.FC = () => {
 
                           <div className="text-[11px] text-qems-text-muted bg-qems-bg-surface p-2 rounded border border-qems-border-light flex items-center justify-between">
                             <span>
-                              <strong className="text-qems-text-secondary ">Verification:</strong> {action.verificationMethod}
+                              <strong className="text-qems-text-secondary ">
+                                Verification:
+                              </strong>{" "}
+                              {action.verificationMethod}
                             </span>
                             {action.completedAt && (
                               <span className="text-[10px] text-qems-success-dark font-mono">
@@ -1508,7 +1772,8 @@ export const ErrorDetailWorkspace: React.FC = () => {
                           30-Day Post-Remediation Effectiveness Verification
                         </h4>
                         <p className="text-[11px] text-qems-text-muted ">
-                          Confirm defect recurrence rate post-CAPA before final closure.
+                          Confirm defect recurrence rate post-CAPA before final
+                          closure.
                         </p>
                       </div>
                     </div>
@@ -1520,7 +1785,7 @@ export const ErrorDetailWorkspace: React.FC = () => {
                             Verified Result: {event.effectiveness.decision}
                           </span>
                           <span className="text-[10px] text-qems-success-dark font-mono">
-                            Reviewed by {event.effectiveness.reviewer} @{' '}
+                            Reviewed by {event.effectiveness.reviewer} @{" "}
                             {event.effectiveness.completedDate}
                           </span>
                         </div>
@@ -1532,7 +1797,10 @@ export const ErrorDetailWorkspace: React.FC = () => {
                         </p>
                       </div>
                     ) : (
-                      <form onSubmit={handleSaveEffectiveness} className="space-y-2.5 text-xs">
+                      <form
+                        onSubmit={handleSaveEffectiveness}
+                        className="space-y-2.5 text-xs"
+                      >
                         <div>
                           <label className="block font-semibold text-qems-text-secondary mb-1">
                             Metrics Observed in Post-Audit Sampling
@@ -1553,11 +1821,17 @@ export const ErrorDetailWorkspace: React.FC = () => {
                             </label>
                             <select
                               value={effDecision}
-                              onChange={(e) => setEffDecision(e.target.value as any)}
+                              onChange={(e) =>
+                                setEffDecision(e.target.value as any)
+                              }
                               className="w-full px-2.5 py-1.5 bg-qems-bg-white border border-qems-border rounded text-xs text-qems-text-primary "
                             >
-                              <option value="Effective">Effective (Close Event)</option>
-                              <option value="Not Effective">Ineffective (Reopen CAPA)</option>
+                              <option value="Effective">
+                                Effective (Close Event)
+                              </option>
+                              <option value="Not Effective">
+                                Ineffective (Reopen CAPA)
+                              </option>
                             </select>
                           </div>
                           <div>
@@ -1590,7 +1864,7 @@ export const ErrorDetailWorkspace: React.FC = () => {
               )}
 
               {/* TAB 4: AUDIT TRAIL */}
-              {activeTab === 'audit' && (
+              {activeTab === "audit" && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between pb-2 border-b border-qems-border-light ">
                     <div>
@@ -1598,7 +1872,8 @@ export const ErrorDetailWorkspace: React.FC = () => {
                         Immutable Compliance Audit Trail
                       </h3>
                       <p className="text-[11px] text-qems-text-muted mt-0.5">
-                        21 CFR Part 11 / ISO 9001 cryptographic event log with state differentials.
+                        21 CFR Part 11 / ISO 9001 cryptographic event log with
+                        state differentials.
                       </p>
                     </div>
                     <span className="text-[10px] px-2 py-0.5 bg-qems-success-bg text-emerald-800 rounded font-mono font-bold border border-emerald-200 ">
@@ -1612,22 +1887,37 @@ export const ErrorDetailWorkspace: React.FC = () => {
                         <div className="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-qems-brand ring-4 ring-white " />
                         <div className="flex items-center justify-between">
                           <div className="flex items-center space-x-2">
-                            <span className="font-bold text-qems-text-primary ">{item.who}</span>
-                            <span className="text-[10px] text-qems-text-muted ">({item.role})</span>
+                            <span className="font-bold text-qems-text-primary ">
+                              {item.who}
+                            </span>
+                            <span className="text-[10px] text-qems-text-muted ">
+                              ({item.role})
+                            </span>
                           </div>
-                          <span className="text-[10px] text-qems-text-disabled font-mono">{item.when}</span>
+                          <span className="text-[10px] text-qems-text-disabled font-mono">
+                            {item.when}
+                          </span>
                         </div>
-                        <div className="text-qems-text-primary font-medium">{item.what}</div>
+                        <div className="text-qems-text-primary font-medium">
+                          {item.what}
+                        </div>
 
                         {item.previousValue && item.newValue && (
                           <div className="text-[11px] font-mono text-qems-text-muted bg-qems-bg-surface p-1.5 rounded border border-qems-border inline-block">
-                            <span className="text-qems-danger ">{item.previousValue}</span> →{' '}
-                            <span className="text-qems-success ">{item.newValue}</span>
+                            <span className="text-qems-danger ">
+                              {item.previousValue}
+                            </span>{" "}
+                            →{" "}
+                            <span className="text-qems-success ">
+                              {item.newValue}
+                            </span>
                           </div>
                         )}
 
                         {item.reason && (
-                          <div className="text-[11px] text-qems-text-muted italic">"{item.reason}"</div>
+                          <div className="text-[11px] text-qems-text-muted italic">
+                            "{item.reason}"
+                          </div>
                         )}
                       </div>
                     ))}

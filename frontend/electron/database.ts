@@ -1,158 +1,202 @@
-import Database from 'better-sqlite3';
-import path from 'path';
-import { app } from 'electron';
-import fs from 'fs';
+import path from "path";
+import { app } from "electron";
+import fs from "fs";
 
-// Initialize the database in the userData folder
-const userDataPath = app.getPath('userData');
-const dbPath = path.join(userDataPath, 'qems-local.db');
-
-export const db = new Database(dbPath);
-db.pragma('journal_mode = WAL');
-
-// Define Schema
-export function initSchema() {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS sync_outbox (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      entity_type TEXT NOT NULL,
-      entity_local_id TEXT NOT NULL,
-      operation TEXT NOT NULL,
-      payload_json TEXT NOT NULL,
-      idempotency_key TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      attempt_count INTEGER NOT NULL DEFAULT 0,
-      last_attempt_at TEXT NULL,
-      status TEXT NOT NULL DEFAULT 'pending'
-    );
-    
-    CREATE TABLE IF NOT EXISTS quality_error (
-      _local_id TEXT PRIMARY KEY,
-      _server_id TEXT NULL,
-      _sync_status TEXT NOT NULL,
-      _local_version INTEGER NOT NULL,
-      _server_version INTEGER NULL,
-      _last_synced_at TEXT NULL,
-      _created_offline BOOLEAN NOT NULL DEFAULT 0,
-      
-      -- core fields (mirrors server)
-      event_number TEXT,
-      title TEXT NOT NULL,
-      description TEXT NOT NULL,
-      status TEXT NOT NULL,
-      severity TEXT NOT NULL,
-      project_id TEXT NOT NULL,
-      employee_id TEXT NOT NULL,
-      created_by_id TEXT NOT NULL,
-      team_id TEXT NOT NULL,
-      process_id TEXT NOT NULL,
-      sub_process_id TEXT,
-      error_type_id TEXT,
-      sop_id TEXT,
-      owner_id TEXT NULL,
-      customer_impact TEXT,
-      financial_impact TEXT,
-      compliance_impact TEXT,
-      sla_due_at TEXT NULL,
-      sla_status TEXT NULL,
-      closed_at TEXT NULL
-    );
-  `);
+interface OutboxRecord {
+  id: number;
+  entity_type: string;
+  entity_local_id: string;
+  operation: string;
+  payload_json: string;
+  idempotency_key: string;
+  created_at: string;
+  attempt_count: number;
+  last_attempt_at: string | null;
+  status: string;
 }
 
-// Data Layer Operations
-export function getQualityErrors(filters: any) {
-  const stmt = db.prepare('SELECT * FROM quality_error');
-  return stmt.all();
+interface LocalErrorRecord {
+  _local_id: string;
+  _server_id: string | null;
+  _sync_status: string;
+  _local_version: number;
+  _server_version: number | null;
+  _last_synced_at: string | null;
+  _created_offline: number;
+  event_number: string | null;
+  title: string;
+  description: string;
+  status: string;
+  severity: string;
+  project_id: string;
+  employee_id: string;
+  created_by_id: string;
+  team_id: string;
+  process_id: string;
+  sub_process_id: string | null;
+  error_type_id: string | null;
+  sop_id: string | null;
+  owner_id: string | null;
+  customer_impact: string | null;
+  financial_impact: string | null;
+  compliance_impact: string | null;
+  sla_due_at: string | null;
+  sla_status: string | null;
+  closed_at: string | null;
 }
 
-export function createQualityError(errorData: any, localId: string, idempotencyKey: string) {
-  const insertError = db.prepare(`
-    INSERT INTO quality_error (
-      _local_id, _sync_status, _local_version, _created_offline,
-      event_number, title, description, status, severity, project_id, employee_id,
-      created_by_id, team_id, process_id, sub_process_id, error_type_id, sop_id,
-      customer_impact
-    ) VALUES (
-      ?, 'pending', 1, 1,
-      ?, ?, ?, ?, ?, ?, ?,
-      ?, ?, ?, ?, ?, ?,
-      ?
-    )
-  `);
-  
-  const insertOutbox = db.prepare(`
-    INSERT INTO sync_outbox (
-      entity_type, entity_local_id, operation, payload_json, idempotency_key, created_at, status
-    ) VALUES (
-      'quality_error', ?, 'create', ?, ?, datetime('now'), 'pending'
-    )
-  `);
+interface LocalDbStore {
+  nextOutboxId: number;
+  sync_outbox: OutboxRecord[];
+  quality_error: LocalErrorRecord[];
+}
 
-  const transaction = db.transaction(() => {
-    insertError.run(
-      localId,
-      errorData.event_number || null,
-      errorData.title,
-      errorData.description,
-      errorData.status || 'Draft',
-      errorData.severity,
-      errorData.project_id,
-      errorData.employee_id,
-      errorData.created_by_id,
-      errorData.team_id,
-      errorData.process_id,
-      errorData.sub_process_id || null,
-      errorData.error_type_id || null,
-      errorData.sop_id || null,
-      errorData.customer_impact || null
-    );
+function getStorePath(): string {
+  const userDataPath = app.getPath("userData");
+  return path.join(userDataPath, "qems-local.json");
+}
 
-    insertOutbox.run(
-      localId,
-      JSON.stringify(errorData),
-      idempotencyKey
-    );
+function loadStore(): LocalDbStore {
+  const storePath = getStorePath();
+  if (!fs.existsSync(storePath)) {
+    return { nextOutboxId: 1, sync_outbox: [], quality_error: [] };
+  }
+  try {
+    const raw = fs.readFileSync(storePath, "utf-8");
+    const parsed = JSON.parse(raw);
+    return {
+      nextOutboxId:
+        typeof parsed.nextOutboxId === "number" ? parsed.nextOutboxId : 1,
+      sync_outbox: Array.isArray(parsed.sync_outbox) ? parsed.sync_outbox : [],
+      quality_error: Array.isArray(parsed.quality_error)
+        ? parsed.quality_error
+        : [],
+    };
+  } catch {
+    return { nextOutboxId: 1, sync_outbox: [], quality_error: [] };
+  }
+}
+
+function saveStore(store: LocalDbStore): void {
+  const storePath = getStorePath();
+  fs.mkdirSync(path.dirname(storePath), { recursive: true });
+  const tmpPath = `${storePath}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(store, null, 2), "utf-8");
+  fs.renameSync(tmpPath, storePath);
+}
+
+export function initSchema(): void {
+  const storePath = getStorePath();
+  if (!fs.existsSync(storePath)) {
+    saveStore({ nextOutboxId: 1, sync_outbox: [], quality_error: [] });
+  }
+}
+
+export function getQualityErrors(filters: any = {}): LocalErrorRecord[] {
+  const store = loadStore();
+  let rows = store.quality_error;
+  if (filters && typeof filters === "object") {
+    if (filters.project_id) {
+      rows = rows.filter((r) => r.project_id === filters.project_id);
+    }
+    if (filters.status) {
+      rows = rows.filter((r) => r.status === filters.status);
+    }
+    if (filters.severity) {
+      rows = rows.filter((r) => r.severity === filters.severity);
+    }
+  }
+  return rows;
+}
+
+export function createQualityError(
+  errorData: any,
+  localId: string,
+  idempotencyKey: string,
+) {
+  const store = loadStore();
+  const record: LocalErrorRecord = {
+    _local_id: localId,
+    _server_id: errorData._server_id || null,
+    _sync_status: "pending",
+    _local_version: 1,
+    _server_version: errorData._server_version ?? null,
+    _last_synced_at: null,
+    _created_offline: 1,
+    event_number: errorData.event_number || null,
+    title: errorData.title || "",
+    description: errorData.description || "",
+    status: errorData.status || "Draft",
+    severity: errorData.severity || "MEDIUM",
+    project_id: errorData.project_id || "",
+    employee_id: errorData.employee_id || "",
+    created_by_id: errorData.created_by_id || "",
+    team_id: errorData.team_id || "",
+    process_id: errorData.process_id || "",
+    sub_process_id: errorData.sub_process_id || null,
+    error_type_id: errorData.error_type_id || null,
+    sop_id: errorData.sop_id || null,
+    owner_id: errorData.owner_id || null,
+    customer_impact: errorData.customer_impact || null,
+    financial_impact: errorData.financial_impact || null,
+    compliance_impact: errorData.compliance_impact || null,
+    sla_due_at: errorData.sla_due_at || null,
+    sla_status: errorData.sla_status || null,
+    closed_at: errorData.closed_at || null,
+  };
+
+  store.quality_error.push(record);
+  store.sync_outbox.push({
+    id: store.nextOutboxId++,
+    entity_type: "quality_error",
+    entity_local_id: localId,
+    operation: "create",
+    payload_json: JSON.stringify(errorData),
+    idempotency_key: idempotencyKey,
+    created_at: new Date().toISOString(),
+    attempt_count: 0,
+    last_attempt_at: null,
+    status: "pending",
   });
-
-  transaction();
+  saveStore(store);
   return { success: true, localId };
 }
 
-export function updateQualityError(localId: string, errorData: any, idempotencyKey: string) {
-  const current = db.prepare('SELECT _local_version, _sync_status FROM quality_error WHERE _local_id = ?').get(localId) as any;
-  if (!current) throw new Error('Not found');
+export function updateQualityError(
+  localId: string,
+  errorData: any,
+  idempotencyKey: string,
+) {
+  const store = loadStore();
+  const idx = store.quality_error.findIndex((r) => r._local_id === localId);
+  if (idx === -1) throw new Error("Not found");
 
+  const current = store.quality_error[idx];
   const newVersion = current._local_version + 1;
-  const newSyncStatus = current._sync_status === 'synced' ? 'pending' : current._sync_status;
+  const newSyncStatus =
+    current._sync_status === "synced" ? "pending" : current._sync_status;
 
-  const updates = [];
-  const values = [];
-  for (const [k, v] of Object.entries(errorData)) {
-    if (k.startsWith('_')) continue;
-    updates.push(`${k} = ?`);
-    values.push(v);
+  const updated: any = { ...current };
+  for (const [k, v] of Object.entries(errorData || {})) {
+    if (k.startsWith("_")) continue;
+    updated[k] = v;
   }
+  updated._local_version = newVersion;
+  updated._sync_status = newSyncStatus;
 
-  const updateError = db.prepare(`
-    UPDATE quality_error 
-    SET ${updates.join(', ')}, _local_version = ?, _sync_status = ?
-    WHERE _local_id = ?
-  `);
-
-  const insertOutbox = db.prepare(`
-    INSERT INTO sync_outbox (
-      entity_type, entity_local_id, operation, payload_json, idempotency_key, created_at, status
-    ) VALUES (
-      'quality_error', ?, 'update', ?, ?, datetime('now'), 'pending'
-    )
-  `);
-
-  const transaction = db.transaction(() => {
-    updateError.run(...values, newVersion, newSyncStatus, localId);
-    insertOutbox.run(localId, JSON.stringify(errorData), idempotencyKey);
+  store.quality_error[idx] = updated;
+  store.sync_outbox.push({
+    id: store.nextOutboxId++,
+    entity_type: "quality_error",
+    entity_local_id: localId,
+    operation: "update",
+    payload_json: JSON.stringify(errorData),
+    idempotency_key: idempotencyKey,
+    created_at: new Date().toISOString(),
+    attempt_count: 0,
+    last_attempt_at: null,
+    status: "pending",
   });
-
-  transaction();
+  saveStore(store);
   return { success: true };
 }
