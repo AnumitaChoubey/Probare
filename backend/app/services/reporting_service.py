@@ -1,5 +1,6 @@
 import csv
 import io
+import json
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -8,6 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
+from app.integrations.storage.factory import get_storage_adapter
 from app.models.core import Team, User
 from app.models.integration import ReportRun, ReportTemplate
 from app.models.quality import QualityEvent, RootCause
@@ -155,15 +157,9 @@ class ReportingService:
             event_stmt = event_stmt.filter(QualityEvent.sla_status.in_(filters["sla_status"]))
         return list((await self.db.execute(event_stmt)).scalars().all())
 
-    async def build_csv_export(
-        self, tenant_id: str, template_id: str, project_id: str, triggered_by: Optional[str] = None
-    ) -> Tuple[str, str]:
-        """Generate a live CSV export for the given template and record a completed ReportRun."""
-        stmt = select(ReportTemplate).filter_by(id=template_id, tenant_id=tenant_id, project_id=project_id)
-        template = (await self.db.execute(stmt)).scalars().first()
-        if not template:
-            raise ValueError("Report Template not found")
-
+    async def _collect_report_rows(
+        self, tenant_id: str, template: ReportTemplate
+    ) -> Tuple[List[str], List[Dict[str, str]], List[QualityEvent]]:
         events = await self._query_events_for_template(tenant_id, template)
 
         user_ids = set()
@@ -199,12 +195,9 @@ class ReportingService:
             ).all()
             rca_map = {eid: cat for eid, cat in r_rows}
 
-        output = io.StringIO()
-        writer = csv.writer(output)
-        writer.writerow([COLUMN_LABELS.get(col, col) for col in template.columns])
-
+        rows: List[Dict[str, str]] = []
         for ev in events:
-            row_values: List[str] = []
+            row_dict: Dict[str, str] = {}
             for col in template.columns:
                 if col == "event_number":
                     val = ev.event_number or f"QE-{str(ev.id)[:5].upper()}"
@@ -222,8 +215,27 @@ class ReportingService:
                         val = raw.strftime("%Y-%m-%d %H:%M UTC")
                     else:
                         val = "" if raw is None else str(raw)
-                row_values.append(val)
-            writer.writerow(row_values)
+                row_dict[col] = val
+            rows.append(row_dict)
+
+        return list(template.columns), rows, events
+
+    async def build_csv_export(
+        self, tenant_id: str, template_id: str, project_id: str, triggered_by: Optional[str] = None
+    ) -> Tuple[str, str]:
+        """Generate a live CSV export for the given template and record a completed ReportRun."""
+        stmt = select(ReportTemplate).filter_by(id=template_id, tenant_id=tenant_id, project_id=project_id)
+        template = (await self.db.execute(stmt)).scalars().first()
+        if not template:
+            raise ValueError("Report Template not found")
+
+        columns, rows, events = await self._collect_report_rows(tenant_id, template)
+
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow([COLUMN_LABELS.get(col, col) for col in columns])
+        for row in rows:
+            writer.writerow([row.get(col, "") for col in columns])
 
         now = datetime.now(timezone.utc)
         run = ReportRun(
@@ -270,7 +282,7 @@ class ReportingService:
         return run
 
     async def process_report_run(self, run_id: str):
-        """Background processing of a report run."""
+        """Background processing of a report run: builds export content and uploads to configured storage."""
         stmt = select(ReportRun).filter_by(id=run_id)
         run = (await self.db.execute(stmt)).scalars().first()
         if not run or run.status != "pending":
@@ -286,14 +298,34 @@ class ReportingService:
             if not template:
                 raise ValueError("Report Template not found")
 
-            events = await self._query_events_for_template(run.tenant_id, template)
+            columns, rows, events = await self._collect_report_rows(run.tenant_id, template)
             run.row_count = len(events)
 
-            if run.export_format == "csv":
-                run.storage_key = f"reports/{run.id}.csv"
+            fmt = (run.export_format or "csv").lower()
+            if fmt == "csv":
+                out_buf = io.StringIO()
+                writer = csv.writer(out_buf)
+                writer.writerow([COLUMN_LABELS.get(col, col) for col in columns])
+                for row in rows:
+                    writer.writerow([row.get(col, "") for col in columns])
+                content_bytes = out_buf.getvalue().encode("utf-8")
+                content_type = "text/csv; charset=utf-8"
+                object_name = f"reports/{run.id}.csv"
+            elif fmt == "json":
+                payload = json.dumps({"columns": columns, "rows": rows, "count": len(rows)}, indent=2)
+                content_bytes = payload.encode("utf-8")
+                content_type = "application/json"
+                object_name = f"reports/{run.id}.json"
             else:
-                raise NotImplementedError(f"Format {run.export_format} not supported yet")
+                raise ValueError(f"Unsupported export format '{run.export_format}'. Supported formats: csv, json.")
 
+            storage = get_storage_adapter()
+            run.storage_key = await storage.upload_file(
+                io.BytesIO(content_bytes),
+                object_name=object_name,
+                content_type=content_type,
+                metadata={"report_run_id": run.id, "template_id": template.id},
+            )
             run.status = "completed"
         except Exception as e:
             logger.error(f"Report run failed: {e}")
