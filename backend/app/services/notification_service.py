@@ -257,30 +257,87 @@ class NotificationService:
     @classmethod
     async def process_deliveries(cls, session: AsyncSession):
         """
-        Background worker entrypoint to process pending deliveries.
+        Background worker entrypoint to process pending deliveries across channels.
         """
+        from app.core.config import settings
+        from app.integrations.microsoft import get_ms_graph_adapter
+        from app.integrations.microsoft.ms_graph_adapter import TeamsDestination, TeamsDestinationType
+
         stmt = select(NotificationDelivery).filter_by(status="pending")
         deliveries = (await session.execute(stmt)).scalars().all()
-        
+        if not deliveries:
+            return
+
+        event_ids = list({d.notification_event_id for d in deliveries})
+        user_ids = list({d.recipient_user_id for d in deliveries})
+
+        events_map = {
+            ev.id: ev
+            for ev in (
+                await session.execute(
+                    select(NotificationEvent).filter(NotificationEvent.id.in_(event_ids))
+                )
+            ).scalars().all()
+        }
+        users_map = {
+            u.id: u
+            for u in (
+                await session.execute(select(User).filter(User.id.in_(user_ids)))
+            ).scalars().all()
+        }
+
         now = datetime.now(timezone.utc)
-        
+
         for delivery in deliveries:
+            notif_event = events_map.get(delivery.notification_event_id)
+            recipient = users_map.get(delivery.recipient_user_id)
+            payload = (notif_event.payload if notif_event and isinstance(notif_event.payload, dict) else {})
+            title = payload.get("title") or (notif_event.event_type if notif_event else "Probare Notification")
+            body = payload.get("body") or f"Notification for {notif_event.entity_type if notif_event else 'record'}"
+
             try:
-                if delivery.channel == "in_app":
-                    # In-app is instantaneous, just mark sent
+                if delivery.channel in ("in_app", "desktop"):
+                    # In-app rows are already persisted in notifications; desktop polls /notifications.
                     delivery.status = "sent"
+                    delivery.sent_at = now
                 elif delivery.channel == "email":
-                    # Send via Email provider (e.g. SendGrid)
-                    # For now just mark sent
-                    delivery.status = "sent"
+                    to_email = (recipient.email if recipient else "") or payload.get("recipient_email", "")
+                    if not is_deliverable_email(to_email):
+                        delivery.status = "skipped"
+                        continue
+                    sent, provider = await EmailService.send_email(
+                        to_email=to_email.strip(),
+                        subject=f"[Probare] {title}",
+                        html_body=payload.get("html_body") or f"<p>{body}</p>",
+                        text_body=body,
+                    )
+                    if sent:
+                        delivery.status = "sent"
+                        delivery.sent_at = now
+                    elif provider == "skipped_synthetic_email":
+                        delivery.status = "skipped"
+                    else:
+                        raise RuntimeError(f"Email delivery unsuccessful via {provider}")
                 elif delivery.channel == "teams":
-                    # Call Teams Webhook
+                    if not settings.TEAMS_WEBHOOK_URL:
+                        delivery.status = "skipped"
+                        continue
+                    dest = TeamsDestination(
+                        destination_type=TeamsDestinationType.WORKFLOW_WEBHOOK,
+                        webhook_url=settings.TEAMS_WEBHOOK_URL,
+                    )
+                    ok = await get_ms_graph_adapter().send_teams_message(
+                        destination=dest,
+                        title=title,
+                        body=body,
+                        metadata=payload,
+                    )
+                    if not ok:
+                        raise RuntimeError("Teams adapter returned failure")
                     delivery.status = "sent"
-                elif delivery.channel == "desktop":
-                    # Desktop OS notification via polling or sync engine
-                    delivery.status = "sent"
-                    
-                delivery.sent_at = now
+                    delivery.sent_at = now
+                else:
+                    delivery.status = "skipped"
             except Exception as e:
                 logger.error(f"Failed to deliver notification {delivery.id}: {e}")
                 delivery.attempt_count += 1

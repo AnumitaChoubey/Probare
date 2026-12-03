@@ -154,6 +154,18 @@ async def run_inbox_job():
                 
     await run_with_lock("qems:scheduler:inbox", _inbox_inner, ttl_seconds=settings.SLA_CHECK_INTERVAL_SECONDS - 5)
 
+async def run_notification_delivery_job():
+    async def _notif_inner():
+        async with AsyncSessionLocal() as session:
+            try:
+                await NotificationService.process_deliveries(session)
+                await session.commit()
+            except Exception as e:
+                await session.rollback()
+                logger.error(f"Notification delivery job failed: {e}")
+
+    await run_with_lock("qems:scheduler:notifications", _notif_inner, ttl_seconds=settings.SLA_CHECK_INTERVAL_SECONDS - 5)
+
 def setup_scheduler():
     """Configure and start the background scheduler."""
     interval = settings.SLA_CHECK_INTERVAL_SECONDS
@@ -161,6 +173,7 @@ def setup_scheduler():
     scheduler.add_job(run_sla_job, 'interval', seconds=interval, id='sla_monitoring_job', replace_existing=True)
     scheduler.add_job(run_outbox_job, 'interval', seconds=interval, id='outbox_dispatcher_job', replace_existing=True)
     scheduler.add_job(run_inbox_job, 'interval', seconds=interval, id='inbox_dispatcher_job', replace_existing=True)
+    scheduler.add_job(run_notification_delivery_job, 'interval', seconds=interval, id='notification_delivery_job', replace_existing=True)
     
     scheduler.start()
     logger.info(f"Scheduler started with {interval}s interval.")

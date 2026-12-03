@@ -142,11 +142,16 @@ class GraphAPIProvider(MSGraphAdapter):
             "Content-Type": "application/json"
         }
         
-        # Typically uses a service account mailbox or app-only user endpoint
-        # For app-only context without a specific sender, /users/{id}/sendMail requires specifying the sender user id.
-        # Assuming MICROSOFT_CLIENT_ID or a configured sender email.
-        sender_email = settings.MICROSOFT_CLIENT_ID # or dedicated setting. For now let's just use a placeholder
-        if not sender_email:
+        # App-only /users/{id}/sendMail requires an explicit mailbox UPN/email address.
+        sender_email = (settings.MICROSOFT_SENDER_EMAIL or settings.SMTP_USER or "").strip()
+        if not sender_email and settings.EMAIL_FROM and "@" in settings.EMAIL_FROM:
+            raw_from = settings.EMAIL_FROM.strip()
+            if "<" in raw_from and ">" in raw_from:
+                sender_email = raw_from.split("<", 1)[1].split(">", 1)[0].strip()
+            else:
+                sender_email = raw_from
+        if not sender_email or "@" not in sender_email:
+            logger.warning("MICROSOFT_SENDER_EMAIL is not configured; cannot send Outlook email via Graph.")
             return False
             
         url = f"https://graph.microsoft.com/v1.0/users/{sender_email}/sendMail"

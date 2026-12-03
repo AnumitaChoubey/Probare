@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     MICROSOFT_TENANT_ID: str | None = None
     MICROSOFT_CLIENT_SECRET: str | None = None
     MICROSOFT_REDIRECT_URI: str | None = None
+    MICROSOFT_SENDER_EMAIL: str | None = None
 
     CLERK_PUBLISHABLE_KEY: str | None = None
     CLERK_SECRET_KEY: str | None = None
