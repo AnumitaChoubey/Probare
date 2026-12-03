@@ -13,7 +13,6 @@ from app.models.integration import IdempotencyRecord, SyncHistoryLog
 from app.models.quality import QualityEvent
 from app.schemas.auth import AuthContext
 from app.services.quality_event_service import QualityEventService
-from app.services.workflow_service import WorkflowService
 
 router = APIRouter()
 
@@ -79,7 +78,7 @@ async def get_sync_changes(
     next_cursor_iso: Optional[str] = None
 
     if "quality_error" in requested_types and auth_context.accessible_projects:
-        workflow_svc = WorkflowService()
+        event_svc = QualityEventService()
         parsed_cursor: Optional[datetime] = None
         if cursor:
             try:
@@ -100,7 +99,7 @@ async def get_sync_changes(
             filters: Dict[str, Any] = {}
             if since_aware:
                 filters["updated_since"] = since_aware
-            events, _, proj_next_cursor = await workflow_svc.event_service.list_events(
+            events, _, proj_next_cursor = await event_svc.list_events(
                 session=db,
                 tenant_id=auth_context.qems_tenant_id,
                 project_id=proj_id,
@@ -116,7 +115,7 @@ async def get_sync_changes(
                 next_cursor_iso = proj_next_cursor.isoformat()
 
         if aggregated_events:
-            enriched = await workflow_svc.event_service.enrich_events(db, aggregated_events)
+            enriched = await event_svc.enrich_events(db, aggregated_events)
             changes["quality_error"]["upserts"].extend(enriched)
 
     return SyncChangesResponse(
