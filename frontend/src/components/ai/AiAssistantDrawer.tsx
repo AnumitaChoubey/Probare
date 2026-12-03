@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState } from "react";
 import {
   Sparkles,
   X,
@@ -11,32 +11,33 @@ import {
   FileText,
   ShieldCheck,
   Zap,
-} from 'lucide-react';
-import { useQEMS } from '../../context/QEMSContext';
-import { aiApi } from '../../services/api';
+} from "lucide-react";
+import { useQEMS } from "../../context/QEMSContext";
+import { aiApi } from "../../services/api";
 
 interface AiMessage {
   id: string;
-  sender: 'ai' | 'user';
+  sender: "ai" | "user";
   text: string;
   suggestion?: {
-    type: 'classification' | 'rca' | 'sop';
+    type: "classification" | "rca" | "sop";
     data: any;
   };
   timestamp: string;
 }
 
 export const AiAssistantDrawer: React.FC = () => {
-  const { isAiDrawerOpen, setIsAiDrawerOpen, events, addToast, saveRCA } = useQEMS();
-  const [inputMsg, setInputMsg] = useState('');
+  const { isAiDrawerOpen, setIsAiDrawerOpen, events, addToast, saveRCA } =
+    useQEMS();
+  const [inputMsg, setInputMsg] = useState("");
   const [loading, setLoading] = useState(false);
 
   const [messages, setMessages] = useState<AiMessage[]>([
     {
-      id: 'msg-1',
-      sender: 'ai',
-      text: 'Hello! I am your QEMS Quality Operations Copilot powered by Gemini 3.8 Flash. I can help analyze defect descriptions, draft 5 Whys root cause trees, cross-reference SOP standards, or summarize quality trends. How can I assist your quality audit today?',
-      timestamp: 'Just now',
+      id: "msg-1",
+      sender: "ai",
+      text: "Hello! I am your QEMS Quality Operations Copilot powered by Gemini 2.5 Flash. I can help analyze defect descriptions, draft 5 Whys root cause trees, cross-reference SOP standards, or summarize quality trends. How can I assist your quality audit today?",
+      timestamp: "Just now",
     },
   ]);
 
@@ -48,13 +49,16 @@ export const AiAssistantDrawer: React.FC = () => {
 
     const userMsg: AiMessage = {
       id: `user-${Date.now()}`,
-      sender: 'user',
+      sender: "user",
       text: query,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      timestamp: new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
     };
 
     setMessages((prev) => [...prev, userMsg]);
-    if (!textToSend) setInputMsg('');
+    if (!textToSend) setInputMsg("");
     setLoading(true);
 
     try {
@@ -62,20 +66,27 @@ export const AiAssistantDrawer: React.FC = () => {
 
       const aiMsg: AiMessage = {
         id: `ai-${Date.now()}`,
-        sender: 'ai',
-        text: data.response || 'Analysis complete based on QEMS operational data.',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        sender: "ai",
+        text:
+          data.response || "Analysis complete based on QEMS operational data.",
+        timestamp: new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
       };
 
       setMessages((prev) => [...prev, aiMsg]);
     } catch (err) {
-      console.warn('AI copilot fallback:', err);
+      console.warn("AI copilot fallback:", err);
       // Fallback response
       const fallbackMsg: AiMessage = {
         id: `ai-${Date.now()}`,
-        sender: 'ai',
+        sender: "ai",
         text: `Unable to reach the live AI endpoint for "${query}". Currently tracking ${events.length} quality event(s) in this project.`,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        timestamp: new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
       };
       setMessages((prev) => [...prev, fallbackMsg]);
     } finally {
@@ -84,10 +95,12 @@ export const AiAssistantDrawer: React.FC = () => {
   };
 
   const quickPrompts = [
-    'Analyze quality trends for this week',
-    events[0] ? `Explain grounds for reviewing ${events[0].id}` : 'Summarize active high-severity quality events',
-    'Suggest 5 Whys for recurring calculation errors',
-    'Which SOP has the highest dispute rate?',
+    "Analyze quality trends for this week",
+    events[0]
+      ? `Explain grounds for reviewing ${events[0].id}`
+      : "Summarize active high-severity quality events",
+    "Suggest 5 Whys for recurring calculation errors",
+    "Which SOP has the highest dispute rate?",
   ];
 
   return (
@@ -100,9 +113,11 @@ export const AiAssistantDrawer: React.FC = () => {
           </div>
           <div>
             <div className="flex items-center space-x-1.5">
-              <h3 className="font-bold text-xs text-qems-text-primary ">QEMS Quality Copilot</h3>
+              <h3 className="font-bold text-xs text-qems-text-primary ">
+                QEMS Quality Copilot
+              </h3>
               <span className="text-[10px] px-1.5 py-0.2 bg-qems-brand-light text-qems-brand-dark font-mono font-semibold rounded border border-qems-brand ">
-                GEMINI 3.8
+                GEMINI 2.5
               </span>
             </div>
             <p className="text-[10px] text-qems-text-muted ">
@@ -125,25 +140,29 @@ export const AiAssistantDrawer: React.FC = () => {
           <div
             key={m.id}
             className={`flex items-start space-x-2 ${
-              m.sender === 'user' ? 'flex-row-reverse space-x-reverse' : ''
+              m.sender === "user" ? "flex-row-reverse space-x-reverse" : ""
             }`}
           >
             <div
               className={`w-6 h-6 rounded flex items-center justify-center shrink-0 text-white text-[10px] font-bold ${
-                m.sender === 'ai' ? 'bg-qems-brand' : 'bg-slate-700'
+                m.sender === "ai" ? "bg-qems-brand" : "bg-slate-700"
               }`}
             >
-              {m.sender === 'ai' ? <Bot className="w-3 h-3" /> : <User className="w-3 h-3" />}
+              {m.sender === "ai" ? (
+                <Bot className="w-3 h-3" />
+              ) : (
+                <User className="w-3 h-3" />
+              )}
             </div>
 
             <div
               className={`max-w-[85%] p-2.5 rounded leading-relaxed border ${
-                m.sender === 'user'
-                  ? 'bg-qems-brand border-qems-brand-dark text-white'
-                  : 'bg-qems-bg-surface border-qems-border text-qems-text-primary '
+                m.sender === "user"
+                  ? "bg-qems-brand border-qems-brand-dark text-white"
+                  : "bg-qems-bg-surface border-qems-border text-qems-text-primary "
               }`}
             >
-              {m.sender === 'ai' && (
+              {m.sender === "ai" && (
                 <div className="flex items-center space-x-1 text-[10px] font-semibold text-qems-brand-dark uppercase tracking-wider mb-1">
                   <Sparkles className="w-3 h-3" />
                   <span>AI Copilot Analysis</span>
@@ -152,7 +171,9 @@ export const AiAssistantDrawer: React.FC = () => {
               <div className="whitespace-pre-wrap">{m.text}</div>
               <div
                 className={`text-[9px] mt-1 text-right font-mono ${
-                  m.sender === 'user' ? 'text-indigo-200' : 'text-qems-text-disabled '
+                  m.sender === "user"
+                    ? "text-indigo-200"
+                    : "text-qems-text-disabled "
                 }`}
               >
                 {m.timestamp}
