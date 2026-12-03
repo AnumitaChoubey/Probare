@@ -71,6 +71,16 @@ async def test_email_service_uses_resend_when_configured(monkeypatch):
     assert call_kwargs["json"]["to"] == ["evaluated@gmail.com"]
 
 
+def test_resolve_from_address_appends_address_for_display_name_only(monkeypatch):
+    monkeypatch.setattr(settings, "EMAIL_FROM", "Probare QEMS")
+    monkeypatch.setattr(settings, "SMTP_USER", "sender@gmail.com")
+    assert EmailService._resolve_from_address(for_smtp=False) == "Probare QEMS <onboarding@resend.dev>"
+    assert EmailService._resolve_from_address(for_smtp=True) == "Probare QEMS <sender@gmail.com>"
+
+    monkeypatch.setattr(settings, "EMAIL_FROM", "Probare <alerts@mydomain.com>")
+    assert EmailService._resolve_from_address(for_smtp=False) == "Probare <alerts@mydomain.com>"
+
+
 @pytest.mark.asyncio
 async def test_email_service_uses_smtp_fallback(monkeypatch):
     monkeypatch.setattr(settings, "RESEND_API_KEY", None)

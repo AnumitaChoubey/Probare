@@ -165,11 +165,19 @@ class EmailService:
     """Delivers transactional emails using Resend HTTPS API, SMTP, or MS Graph."""
 
     @staticmethod
-    def _resolve_from_address() -> str:
-        if settings.EMAIL_FROM and settings.EMAIL_FROM.strip():
-            return settings.EMAIL_FROM.strip()
-        if settings.SMTP_USER and settings.SMTP_USER.strip():
-            return f"Probare QEMS <{settings.SMTP_USER.strip()}>"
+    def _resolve_from_address(for_smtp: bool = False) -> str:
+        raw_from = (settings.EMAIL_FROM or "").strip()
+        smtp_user = (settings.SMTP_USER or "").strip()
+
+        if raw_from:
+            if "@" in raw_from:
+                return raw_from
+            # Display-name-only EMAIL_FROM (e.g. "Probare QEMS") must still have an address
+            addr = smtp_user if (for_smtp and "@" in smtp_user) else "onboarding@resend.dev"
+            return f"{raw_from} <{addr}>"
+
+        if smtp_user and "@" in smtp_user:
+            return f"Probare QEMS <{smtp_user}>"
         return "Probare QEMS <onboarding@resend.dev>"
 
     @classmethod
@@ -180,12 +188,12 @@ class EmailService:
         subject: str,
         html_body: str,
         text_body: str,
-    ) -> bool:
+    ) -> Tuple[bool, Optional[str]]:
         api_key = (settings.RESEND_API_KEY or "").strip()
         if not api_key:
-            return False
+            return False, "RESEND_API_KEY not set"
 
-        from_addr = cls._resolve_from_address()
+        from_addr = cls._resolve_from_address(for_smtp=False)
         async with httpx.AsyncClient(timeout=12.0) as client:
             resp = await client.post(
                 "https://api.resend.com/emails",
@@ -202,9 +210,10 @@ class EmailService:
                 },
             )
             if resp.status_code >= 400:
-                logger.error(f"Resend API rejected email ({resp.status_code}): {resp.text[:300]}")
-                return False
-            return True
+                detail = f"Resend API rejected email ({resp.status_code}): {resp.text[:300]}"
+                logger.error(detail)
+                return False, detail
+            return True, None
 
     @classmethod
     def _send_via_smtp_sync(
@@ -223,7 +232,7 @@ class EmailService:
 
         msg = EmailMessage()
         msg["Subject"] = subject
-        msg["From"] = cls._resolve_from_address()
+        msg["From"] = cls._resolve_from_address(for_smtp=True)
         msg["To"] = to_email
         msg.set_content(text_body)
         msg.add_alternative(html_body, subtype="html")
@@ -246,32 +255,40 @@ class EmailService:
         return True
 
     @classmethod
-    async def send_email(
+    async def send_email_detailed(
         cls,
         *,
         to_email: str,
         subject: str,
         html_body: str,
         text_body: str = "",
-    ) -> Tuple[bool, str]:
-        """Send email using the first configured real transport (Resend -> SMTP -> MS Graph)."""
+    ) -> Tuple[bool, str, Optional[str]]:
+        """Send email and return (sent, provider_or_reason, error_detail)."""
         clean_to = (to_email or "").strip()
         if not is_deliverable_email(clean_to):
-            logger.info(f"Skipping email delivery: non-deliverable address '{clean_to}'.")
-            return False, "skipped_synthetic_email"
+            reason = f"Non-deliverable or synthetic email address: '{clean_to}'"
+            logger.info(f"Skipping email delivery: {reason}")
+            return False, "skipped_synthetic_email", reason
+
+        errors: list[str] = []
 
         if (settings.RESEND_API_KEY or "").strip():
             try:
-                if await cls.send_via_resend(
+                ok, err = await cls.send_via_resend(
                     to_email=clean_to,
                     subject=subject,
                     html_body=html_body,
                     text_body=text_body or subject,
-                ):
+                )
+                if ok:
                     logger.info(f"Email delivered via Resend to {clean_to}.")
-                    return True, "resend"
+                    return True, "resend", None
+                if err:
+                    errors.append(err)
             except Exception as exc:
+                err = f"Resend delivery error: {exc}"
                 logger.error(f"Resend delivery error for {clean_to}: {exc}")
+                errors.append(err)
 
         smtp_user = (settings.SMTP_USER or "").strip()
         smtp_password = (settings.SMTP_PASSWORD or "").strip()
@@ -287,9 +304,11 @@ class EmailService:
                 )
                 if sent:
                     logger.info(f"Email delivered via SMTP ({smtp_host}) to {clean_to}.")
-                    return True, "smtp"
+                    return True, "smtp", None
             except Exception as exc:
+                err = f"SMTP delivery error: {exc}"
                 logger.error(f"SMTP delivery error for {clean_to}: {exc}")
+                errors.append(err)
 
         if settings.MS_GRAPH_PROVIDER.lower() != "mock":
             try:
@@ -303,12 +322,36 @@ class EmailService:
                     is_html=True,
                 ):
                     logger.info(f"Email delivered via MS Graph to {clean_to}.")
-                    return True, "ms_graph"
+                    return True, "ms_graph", None
+                errors.append("MS Graph returned False")
             except Exception as exc:
+                err = f"MS Graph email error: {exc}"
                 logger.error(f"MS Graph email error for {clean_to}: {exc}")
+                errors.append(err)
+
+        if errors:
+            return False, "failed", "; ".join(errors)
 
         logger.warning(
             "Email not sent because no email provider is configured "
             "(set RESEND_API_KEY or SMTP_USER/SMTP_PASSWORD)."
         )
-        return False, "unconfigured"
+        return False, "unconfigured", "No email provider configured (set RESEND_API_KEY or SMTP_USER/SMTP_PASSWORD)."
+
+    @classmethod
+    async def send_email(
+        cls,
+        *,
+        to_email: str,
+        subject: str,
+        html_body: str,
+        text_body: str = "",
+    ) -> Tuple[bool, str]:
+        """Send email using the first configured real transport (Resend -> SMTP -> MS Graph)."""
+        sent, provider, _ = await cls.send_email_detailed(
+            to_email=to_email,
+            subject=subject,
+            html_body=html_body,
+            text_body=text_body,
+        )
+        return sent, provider

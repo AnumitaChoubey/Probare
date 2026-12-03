@@ -289,35 +289,49 @@ class NotificationService:
 
 
 async def send_email_background_task(email_payload: Dict[str, Any]) -> None:
-    """Resolve real email if needed and deliver a single targeted notification email."""
+    """Resolve real email (including via Clerk UserIdentity) and deliver a single targeted email."""
     if not email_payload:
         return
 
     to_email = (email_payload.get("to_email") or "").strip()
     user_id = email_payload.get("user_id")
-    entra_sub = email_payload.get("entra_id_sub") or ""
+    clerk_sub = email_payload.get("entra_id_sub") or ""
 
-    if not is_deliverable_email(to_email) and entra_sub.startswith("user_"):
+    if not is_deliverable_email(to_email) and user_id:
         try:
+            from app.models.core import UserIdentity
             from app.services.auth_service import AuthService
             from app.core.database import AsyncSessionLocal
 
-            clerk_email, _ = await AuthService.fetch_clerk_profile(entra_sub)
-            if clerk_email and is_deliverable_email(clerk_email):
-                to_email = clerk_email.strip()
-                if user_id:
-                    async with AsyncSessionLocal() as db:
+            async with AsyncSessionLocal() as db:
+                if not clerk_sub.startswith("user_"):
+                    ident_res = await db.execute(
+                        select(UserIdentity.provider_subject).filter_by(
+                            user_id=user_id, provider="clerk"
+                        )
+                    )
+                    clerk_sub = ident_res.scalars().first() or clerk_sub
+
+                if clerk_sub.startswith("user_"):
+                    clerk_email, clerk_name = await AuthService.fetch_clerk_profile(clerk_sub)
+                    if clerk_email and is_deliverable_email(clerk_email):
+                        to_email = clerk_email.strip()
                         user_obj = (await db.execute(select(User).filter_by(id=user_id))).scalars().first()
-                        if user_obj and not is_deliverable_email(user_obj.email):
-                            user_obj.email = to_email
+                        if user_obj:
+                            if not is_deliverable_email(user_obj.email):
+                                user_obj.email = to_email
+                            if clerk_name and user_obj.name in ("New User", "", None):
+                                user_obj.name = clerk_name
                             await db.commit()
         except Exception as exc:
             logger.warning(f"Clerk email lookup failed for user {user_id}: {exc}")
 
-    await EmailService.send_email(
+    sent, provider, err = await EmailService.send_email_detailed(
         to_email=to_email,
         subject=email_payload.get("subject", "Probare QEMS Notification"),
         html_body=email_payload.get("html_body", ""),
         text_body=email_payload.get("text_body", ""),
     )
+    if not sent:
+        logger.warning(f"Background email not delivered to '{to_email}' ({provider}): {err}")
 

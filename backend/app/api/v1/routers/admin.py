@@ -98,3 +98,46 @@ async def assign_user_role(
     await session.commit()
     
     return AssignRoleResponse(message=f"User assigned to role {req.role} in project {project.name}")
+
+
+class TestEmailRequest(BaseModel):
+    recipient_email: str | None = None
+
+
+@router.post("/test-email", dependencies=[Depends(require_permissions(["MANAGE_USERS"]))])
+async def send_test_email(
+    req: TestEmailRequest | None = None,
+    auth_context: AuthContext = Depends(get_current_user),
+):
+    """Send a single diagnostic test email and report the exact provider response."""
+    from app.services.email_service import EmailService, build_evaluation_email
+
+    target = ((req.recipient_email if req else None) or auth_context.user_email or "").strip()
+    html_body, text_body = build_evaluation_email(
+        recipient_name=auth_context.user_name or "Administrator",
+        heading="Probare Email Delivery Test",
+        intro="This is a diagnostic test verifying that your Render backend can deliver evaluation alerts.",
+        event_number="QE-TEST",
+        title="Email Transport Verification",
+        severity="LOW",
+        process_area="System Administration",
+        sop_id="SOP-SYS-001",
+        status="Verified",
+        evaluator_name=auth_context.user_name or "System Administrator",
+        sla_text="Diagnostic Check",
+        details="If you received this email, real-time notifications for evaluated employees are active.",
+        action_note="No action required.",
+    )
+    sent, provider, error_detail = await EmailService.send_email_detailed(
+        to_email=target,
+        subject="[Probare] Email Delivery Diagnostic Test",
+        html_body=html_body,
+        text_body=text_body,
+    )
+    return {
+        "sent": sent,
+        "provider": provider,
+        "from_address": EmailService._resolve_from_address(for_smtp=(provider == "smtp")),
+        "recipient_email": target,
+        "error": error_detail,
+    }
