@@ -125,3 +125,48 @@ async def test_inbox_worker_processes_ms_graph_event():
     await worker.process_inbox_queue(session)
 
     assert ev.status == "PROCESSED"
+
+
+@pytest.mark.asyncio
+async def test_submit_rca_truncates_long_primary_category_and_maps_problem_statement():
+    from app.schemas.workflows import RCACreate
+    from app.services.workflow_service import WorkflowService
+
+    long_cause = "Control execution departed from PROJECT_MASTER_DOCUMENT (TABLE OF CONTENTS): Security Answer Hinting was not enforced."
+    assert len(long_cause) > 100
+
+    schema = RCACreate(
+        problemStatement="Finding summary statement",
+        primaryCategory=long_cause,
+        fiveWhys=[{"step": 1, "question": "Why 1", "answer": "Missing gate"}],
+        contributingFactors=[long_cause],
+        fishboneCategory="Process",
+        recurrenceRisk="4",
+    )
+    dumped = schema.model_dump(by_alias=True)
+    assert dumped["problemStatement"] == "Finding summary statement"
+
+    event = SimpleNamespace(
+        id="qe-100",
+        tenant_id="t-1",
+        project_id="p-1",
+    )
+    session = AsyncMock()
+    session.execute.return_value = SimpleNamespace(scalars=lambda: SimpleNamespace(first=lambda: None))
+    session.add = MagicMock()
+
+    audit = SimpleNamespace(record_action=AsyncMock())
+    timeline = SimpleNamespace(record_event=AsyncMock())
+    svc = WorkflowService(
+        event_service=SimpleNamespace(),
+        audit_service=audit,
+        timeline_service=timeline,
+        outbox_service=SimpleNamespace(),
+    )
+
+    res = await svc.submit_rca(session=session, event=event, rca_data=dumped, actor_id="u-1")
+    assert len(res["primary_category"]) <= 100
+    added_rca = session.add.call_args.args[0]
+    assert added_rca.problem_statement == "Finding summary statement"
+    assert len(added_rca.primary_category) <= 100
+

@@ -384,11 +384,13 @@ class WorkflowService:
         problem_statement = rca_data.get("problem_statement") or rca_data.get("problemStatement")
         five_whys = rca_data.get("five_whys") if rca_data.get("five_whys") is not None else rca_data.get("fiveWhys")
         fishbone = rca_data.get("fishbone")
-        if not fishbone and rca_data.get("fishboneCategory"):
-            fishbone = {"selectedCategory": rca_data.get("fishboneCategory")}
-        primary_category = rca_data.get("primary_category") or rca_data.get("primaryCategory") or "Process Gap"
+        if not fishbone and (rca_data.get("fishboneCategory") or rca_data.get("fishbone_category")):
+            fishbone = {"selectedCategory": rca_data.get("fishboneCategory") or rca_data.get("fishbone_category")}
+        raw_primary = str(rca_data.get("primary_category") or rca_data.get("primaryCategory") or "Process Gap").strip()
+        primary_category = (raw_primary[:97].rstrip() + "...") if len(raw_primary) > 100 else (raw_primary or "Process Gap")
         contributing_factors = rca_data.get("contributing_factors") if rca_data.get("contributing_factors") is not None else rca_data.get("contributingFactors")
-        confidence = rca_data.get("confidence") or rca_data.get("recurrenceRisk") or rca_data.get("recurrence_risk")
+        raw_confidence = rca_data.get("confidence") or rca_data.get("recurrenceRisk") or rca_data.get("recurrence_risk")
+        confidence = str(raw_confidence).strip()[:50] if raw_confidence is not None else None
 
         from app.models.quality import RootCause
         existing_res = await session.execute(select(RootCause).filter_by(quality_event_id=event.id))
@@ -471,15 +473,16 @@ class WorkflowService:
             due_date = datetime.now(timezone.utc)
 
         from app.models.quality import CorrectiveAction
+        raw_capa_title = str(capa_data.get("title") or "Corrective Action").strip()
         capa = CorrectiveAction(
             id=str(uuid.uuid4()),
             tenant_id=event.tenant_id,
             project_id=event.project_id,
             quality_event_id=event.id,
-            title=capa_data.get("title"),
+            title=raw_capa_title[:255],
             description=capa_data.get("description") or "",
             owner_id=owner_id,
-            priority=capa_data.get("priority") or event.severity,
+            priority=str(capa_data.get("priority") or event.severity)[:50],
             due_date=due_date,
             status="Not Started"
         )

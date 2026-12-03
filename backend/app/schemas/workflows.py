@@ -29,7 +29,7 @@ class FishboneData(BaseModel):
     measurement: List[str] = Field(default_factory=list)
 
 class RCACreate(BaseModel):
-    problem_statement: Optional[str] = None
+    problem_statement: Optional[str] = Field(None, alias="problemStatement")
     five_whys: List[FiveWhysStep] = Field(default_factory=list, alias="fiveWhys")
     fishbone: Optional[FishboneData] = None
     fishbone_category: Optional[str] = Field(None, alias="fishboneCategory")

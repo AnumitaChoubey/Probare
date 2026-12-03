@@ -149,15 +149,34 @@ export const SopAdvisorHub: React.FC = () => {
         answer: advice.probable_root_causes[0] || advice.summary,
       });
     }
+    const fishbone = advice.fishbone_category || 'Process';
+    const primaryDriverMap: Record<string, string> = {
+      System: 'System Issue',
+      People: 'Training Gap',
+      Environment: 'Process Gap',
+      Management: 'SOP Ambiguity',
+      Material: 'SOP Ambiguity',
+      Process: 'Process Gap',
+    };
+    const firstCause = (advice.probable_root_causes[0] || '').trim();
+    const derivedPrimaryCategory =
+      firstCause && firstCause.length <= 90
+        ? firstCause
+        : primaryDriverMap[fishbone] || 'Process Gap';
+
     try {
       await saveRCA(selectedEvent.id, {
         errorId: selectedEvent.id,
         problemStatement: `${selectedEvent.title}: ${advice.summary}`,
         fiveWhys: whys,
-        fishboneCategory: advice.fishbone_category || 'Process',
-        primaryCategory: advice.probable_root_causes[0] || 'Process Gap',
-        contributingFactors: advice.preventive_solutions.slice(0, 3),
-        recurrenceRisk: selectedEvent.severity === 'CRITICAL' || selectedEvent.severity === 'HIGH' ? 'High' : 'Medium',
+        fishboneCategory: fishbone,
+        primaryCategory: derivedPrimaryCategory,
+        contributingFactors: [
+          ...advice.probable_root_causes.slice(0, 3),
+          ...advice.preventive_solutions.slice(0, 2),
+        ],
+        preventativeMeasure: advice.preventive_solutions[0] || '',
+        recurrenceRisk: selectedEvent.severity === 'CRITICAL' || selectedEvent.severity === 'HIGH' ? '4' : '3',
         completedBy: currentUser.name,
         completedAt: new Date().toISOString().substring(0, 10),
       });
