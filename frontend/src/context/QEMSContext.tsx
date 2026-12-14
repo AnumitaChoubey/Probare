@@ -11,6 +11,7 @@ import { projectsApi } from '../services/api/projects';
 import { auditApi } from '../services/api/audit';
 import { bulkApi } from '../services/api/bulk';
 import { setActiveProjectId } from '../services/api/client';
+import { useRoleNavigation } from '../hooks/useRoleNavigation';
 
 export type NavSection = 'COMMAND CENTER' | 'MY WORK' | 'QUALITY EVENTS' | 'NEW ERROR' | 'DISPUTE CENTER' | 'EVIDENCE' | 'ROOT CAUSE' | 'CORRECTIVE ACTIONS' | 'CAPA' | 'CALIBRATION' | 'SOP ADVISOR' | 'QUALITY INTELLIGENCE' | 'REPORTS' | 'ADMINISTRATION';
 
@@ -109,19 +110,32 @@ export const QEMSProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const [currentRole, setCurrentRole] = useState<UserRole>('System Administrator');
+  const [currentRole, setCurrentRole] = useState<UserRole>('Frontline Employee');
+
+  const assignedRoles: UserRole[] = React.useMemo(() => {
+    const raw = (sessionData?.roles || []).filter((r): r is UserRole =>
+      (ALLOWED_USER_ROLES as readonly string[]).includes(r)
+    );
+    return Array.from(new Set(raw));
+  }, [sessionData?.roles]);
 
   useEffect(() => {
-    if (sessionData?.roles?.length > 0) {
-      const isSystemAdmin = sessionData.roles.includes('System Administrator');
-      const validRoles: UserRole[] = isSystemAdmin ? [...ALLOWED_USER_ROLES] : sessionData.roles;
-      
-      if (!validRoles.includes(currentRole)) {
-         const fallbackRole = sessionData.roles.find((r) => (ALLOWED_USER_ROLES as readonly string[]).includes(r)) || ALLOWED_USER_ROLES[0];
-         setCurrentRole(fallbackRole as UserRole);
-      }
+    if (assignedRoles.length > 0 && !assignedRoles.includes(currentRole)) {
+      setCurrentRole(assignedRoles[0]);
     }
-  }, [sessionData, currentRole]);
+  }, [assignedRoles, currentRole]);
+
+  const handleSetCurrentRole = (role: UserRole) => {
+    if (assignedRoles.length === 0 || !assignedRoles.includes(role)) {
+      addToast({
+        type: 'warning',
+        title: 'Role Switch Not Permitted',
+        description: `The "${role}" role is not assigned to your account.`,
+      });
+      return;
+    }
+    setCurrentRole(role);
+  };
 
   const getRoleFilters = (_role: UserRole) => {
     // All filtering is handled client-side for performance.
@@ -212,6 +226,14 @@ export const QEMSProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [taxonomy]);
 
   const [activeSection, setActiveSection] = useState<NavSection>('COMMAND CENTER');
+  const allowedRoleNavItems = useRoleNavigation(currentRole);
+
+  useEffect(() => {
+    const allowedIds = allowedRoleNavItems.map((item) => item.id);
+    if (allowedIds.length > 0 && !allowedIds.includes(activeSection)) {
+      setActiveSection(allowedIds[0]);
+    }
+  }, [currentRole, activeSection, allowedRoleNavItems]);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   
   // Modals & UI state
@@ -419,7 +441,7 @@ export const QEMSProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   return (
     <QEMSContext.Provider value={{
-      currentRole, setCurrentRole, currentUser, sessionData, taxonomy, projectUsers, hasPermission,
+      currentRole, setCurrentRole: handleSetCurrentRole, currentUser, sessionData, taxonomy, projectUsers, hasPermission,
       theme, setTheme, toggleTheme,
       activeSavedView, setActiveSavedView, paretoDrillDownCategory, setParetoDrillDownCategory,
       activeSection, setActiveSection, selectedEventId, setSelectedEventId,
