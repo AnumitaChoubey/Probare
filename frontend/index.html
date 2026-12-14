@@ -3,20 +3,108 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Probare — Quality Error Management Platform</title>
-    <meta name="description" content="Enterprise quality operations platform to detect, document, review, dispute, resolve, investigate, and prevent recurring quality errors." />
-    <meta property="og:title" content="Probare — Quality Error Management Platform" />
-    <meta property="og:description" content="Enterprise quality operations platform to detect, document, review, dispute, resolve, investigate, and prevent recurring quality errors." />
+    <title>Probare — Enterprise Quality &amp; Error Management System (QEMS)</title>
+    <meta
+      name="description"
+      content="Enterprise Quality &amp; Error Management System (QEMS) to log quality events, arbitrate disputes, run 5-Whys root cause analysis, enforce SLAs, manage CAPAs, calibrate auditors, and consult project-scoped RAG SOP policies."
+    />
+    <meta
+      name="keywords"
+      content="Probare, QEMS, Quality Event Management System, Quality Assurance Software, CAPA tracking, Root Cause Analysis, 5 Whys, Dispute Arbitration, Blind Auditor Calibration, ISO 9001, SOP RAG Advisor"
+    />
+    <meta name="author" content="Probare" />
+    <meta name="application-name" content="Probare" />
+    <meta name="theme-color" content="#4f46e5" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <link rel="canonical" href="https://probare.vercel.app/" />
+
+    <!-- Open Graph -->
+    <meta property="og:title" content="Probare — Enterprise Quality &amp; Error Management System (QEMS)" />
+    <meta
+      property="og:description"
+      content="Track quality events, arbitrations, 5-Whys RCA, CAPA effectiveness, blind auditor calibration, and project-scoped RAG SOP advisory on Web and Windows Desktop."
+    />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://probare.vercel.app/" />
+    <meta property="og:site_name" content="Probare" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:image" content="https://probare.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Probare Enterprise Quality &amp; Error Management System overview card" />
+
+    <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="data:image/svg+xml,<svg viewBox='0 0 100 100' fill='none' xmlns='http://www.w3.org/2000/svg'><defs><linearGradient id='tealGrad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'><stop offset='0%25' stop-color='%2314b8a6' /><stop offset='100%25' stop-color='%230f766e' /></linearGradient><linearGradient id='navyGrad' x1='0%25' y1='0%25' x2='0%25' y2='100%25'><stop offset='0%25' stop-color='%230f172a' /><stop offset='100%25' stop-color='%23020617' /></linearGradient></defs><path d='M25 45 C25 10 45 5 70 5 C95 5 95 30 95 45 C95 70 80 85 60 85 C40 85 30 75 25 65 Z' fill='url(%23tealGrad)' /><path d='M25 95 V 20 C25 15 35 15 45 25 V 80 C45 95 35 100 25 95 Z' fill='url(%23navyGrad)' /><path d='M45 80 C60 80 80 75 80 50 C80 30 65 25 45 25 C30 25 25 35 25 45 C25 60 30 80 45 80 Z' fill='url(%23navyGrad)' /><path d='M42 45 L 50 53 L 68 32 L 75 38 L 50 65 L 35 50 Z' fill='%23ffffff' /></svg>">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <meta name="twitter:title" content="Probare — Enterprise Quality &amp; Error Management System (QEMS)" />
+    <meta
+      name="twitter:description"
+      content="Detect, dispute, investigate root causes, enforce SLAs, verify CAPAs, and query SOPs with project-scoped RAG."
+    />
+    <meta name="twitter:image" content="https://probare.vercel.app/og-image.png" />
+    <meta name="twitter:image:alt" content="Probare Enterprise Quality &amp; Error Management System overview card" />
+
+    <!-- Icons & Web App Manifest (relative paths keep Electron local server compatible) -->
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./favicon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./site.webmanifest" />
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "name": "Probare",
+            "url": "https://probare.vercel.app/",
+            "logo": "https://probare.vercel.app/favicon-512.png"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Probare QEMS",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web, Windows",
+            "url": "https://probare.vercel.app/",
+            "image": "https://probare.vercel.app/og-image.png",
+            "description": "Enterprise Quality & Error Management System for defect tracking, employee rebuttals, QA arbitration, 5-Whys root cause analysis, CAPA effectiveness verification, blind calibration, and project-scoped SOP RAG advisory.",
+            "featureList": [
+              "8-stage ISO 9001 & Six Sigma defect lifecycle",
+              "Multi-criteria & natural-language quality event search",
+              "Project-scoped SOP & CAPA Advisor (RAG + Gemini AI)",
+              "Frontline Right-of-Reply Dispute Center & QA Arbitration",
+              "5-Whys & 6M Fishbone Root Cause Analysis",
+              "CAPA tracking & 30-day Effectiveness Verification",
+              "Blind multi-auditor Calibration Center",
+              "Real-time SLA monitoring & immutable audit trail"
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body class="bg-qems-bg-main text-qems-text-primary antialiased font-['Plus_Jakarta_Sans',sans-serif] selection:bg-qems-brand-light selection:text-qems-text-primary">
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:760px;margin:48px auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
+        <h1>Probare — Enterprise Quality &amp; Error Management System (QEMS)</h1>
+        <p>
+          Probare helps regulated operations, financial services, and BPO quality teams detect quality events,
+          arbitrate employee rebuttals, enforce real-time SLAs, investigate root causes via 5-Whys and Fishbone,
+          track corrective and preventive actions (CAPA) through 30-day effectiveness verification, calibrate
+          auditors blindly, and consult official project SOPs via token-optimized RAG retrieval.
+        </p>
+        <p>JavaScript is required to run the interactive Probare application.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

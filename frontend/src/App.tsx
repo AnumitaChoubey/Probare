@@ -22,8 +22,28 @@ import { NewErrorModal } from './components/entry/NewErrorModal';
 import { AiAssistantDrawer } from './components/ai/AiAssistantDrawer';
 import { SopAdvisorHub } from './components/rag/SopAdvisorHub';
 
+const SECTION_TITLES: Record<string, string> = {
+  'COMMAND CENTER': 'Command Center — Probare',
+  'MY WORK': 'My Work — Probare',
+  'QUALITY EVENTS': 'Quality Events — Probare',
+  'NEW ERROR': 'New Error Entry — Probare',
+  'DISPUTE CENTER': 'Dispute Center — Probare',
+  'EVIDENCE': 'Evidence Gallery — Probare',
+  'ROOT CAUSE': 'Root Cause Analysis (RCA) — Probare',
+  'CORRECTIVE ACTIONS': 'Corrective Actions (CAPA) — Probare',
+  'CALIBRATION': 'Calibration Center — Probare',
+  'SOP ADVISOR': 'SOP & CAPA Advisor — Probare',
+  'QUALITY INTELLIGENCE': 'Quality Intelligence — Probare',
+  'REPORTS': 'Reports & Audits — Probare',
+  'ADMINISTRATION': 'Administration — Probare',
+};
+
 const AppContent: React.FC = () => {
   const { activeSection, selectedEventId, setIsNewErrorModalOpen, setIsCommandPaletteOpen, theme, toggleTheme } = useQEMS();
+
+  useEffect(() => {
+    document.title = SECTION_TITLES[activeSection] || 'Probare — Enterprise Quality & Error Management System (QEMS)';
+  }, [activeSection]);
 
   // Keyboard shortcut listener
   useEffect(() => {
@@ -189,6 +209,20 @@ const AuthRouter = () => {
     window.addEventListener('popstate', handleLocationChange);
     return () => window.removeEventListener('popstate', handleLocationChange);
   }, []);
+
+  useEffect(() => {
+    const canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (currentPath === '/register') {
+      document.title = 'Create Account — Probare QEMS';
+      if (canonical) canonical.href = 'https://probare.vercel.app/register';
+    } else if (currentPath === '/login') {
+      document.title = 'Sign In — Probare QEMS';
+      if (canonical) canonical.href = 'https://probare.vercel.app/login';
+    } else {
+      document.title = 'Probare — Enterprise Quality & Error Management System (QEMS)';
+      if (canonical) canonical.href = 'https://probare.vercel.app/';
+    }
+  }, [currentPath]);
 
   if (currentPath === '/login') {
     return <Login />;

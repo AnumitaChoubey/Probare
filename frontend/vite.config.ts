@@ -21,6 +21,18 @@ export default defineConfig(() => {
     },
     optimizeDeps: {
       include: ['lucide-react']
-    }
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'vendor-clerk': ['@clerk/clerk-react'],
+            'vendor-query': ['@tanstack/react-query'],
+            'vendor-charts': ['recharts'],
+            'vendor-icons': ['lucide-react'],
+          },
+        },
+      },
+    },
   };
 });
