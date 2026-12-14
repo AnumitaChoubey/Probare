@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Allow: /login
+Allow: /register
+Disallow: /api/
+Disallow: /sso-callback
+
+Sitemap: https://probare.vercel.app/sitemap.xml

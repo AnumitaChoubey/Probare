@@ -1,0 +1,28 @@
+{
+  "name": "Probare — Enterprise Quality & Error Management System",
+  "short_name": "Probare",
+  "description": "Enterprise QEMS platform to detect, review, dispute, investigate root causes (5-Whys/Fishbone), track CAPA, calibrate audits, and retrieve grounded SOP clauses via RAG.",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "./favicon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./favicon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
