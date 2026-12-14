@@ -84,12 +84,14 @@ export const Header: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const backendRoles: UserRole[] = (sessionData?.roles || ['Frontline Employee']).filter((r): r is UserRole =>
-    (ALLOWED_USER_ROLES as readonly string[]).includes(r)
+  const backendRoles: UserRole[] = Array.from(
+    new Set(
+      (sessionData?.roles || ['Frontline Employee']).filter((r): r is UserRole =>
+        (ALLOWED_USER_ROLES as readonly string[]).includes(r)
+      )
+    )
   );
-  const roles: UserRole[] = backendRoles.includes('System Administrator')
-    ? [...ALLOWED_USER_ROLES]
-    : (backendRoles.length > 0 ? backendRoles : ['Frontline Employee']);
+  const roles: UserRole[] = backendRoles.length > 0 ? backendRoles : ['Frontline Employee'];
   
   const queryClient = useQueryClient();
   const { data: projects = [] } = useQuery({
@@ -315,11 +317,17 @@ export const Header: React.FC = () => {
           <UserButton afterSignOutUrl="/" />
         </div>
 
-        {/* Role Switcher (Restored for Testing) */}
+        {/* Role Indicator / Switcher (strictly limited to caller's assigned roles) */}
         <div className="relative" ref={roleRef}>
           <button
-            onClick={() => setIsRoleMenuOpen(!isRoleMenuOpen)}
-            className="flex items-center space-x-2 px-2.5 py-1 bg-qems-bg-surface border border-qems-border rounded-md text-xs font-medium text-qems-text-primary hover:border-qems-brand transition"
+            type="button"
+            onClick={() => {
+              if (roles.length > 1) setIsRoleMenuOpen(!isRoleMenuOpen);
+            }}
+            className={`flex items-center space-x-2 px-2.5 py-1 bg-qems-bg-surface border border-qems-border rounded-md text-xs font-medium text-qems-text-primary transition ${
+              roles.length > 1 ? 'hover:border-qems-brand cursor-pointer' : 'cursor-default'
+            }`}
+            title={roles.length > 1 ? 'Switch between your assigned roles' : `Assigned role: ${currentRole}`}
           >
             <div className="text-left hidden lg:block">
               <div className="text-[11px] font-semibold text-qems-text-primary leading-tight">
@@ -327,7 +335,7 @@ export const Header: React.FC = () => {
               </div>
               <div className="text-[9px] text-qems-brand-dark font-bold uppercase tracking-wider flex items-center space-x-1">
                 <span>{currentRole}</span>
-                <ChevronDown className="w-3 h-3" />
+                {roles.length > 1 && <ChevronDown className="w-3 h-3" />}
               </div>
             </div>
             <div className="lg:hidden">
@@ -335,7 +343,7 @@ export const Header: React.FC = () => {
             </div>
           </button>
 
-          {isRoleMenuOpen && (
+          {isRoleMenuOpen && roles.length > 1 && (
             <div className="absolute right-0 mt-2 w-48 bg-qems-bg-white border border-qems-border rounded-md shadow-lg py-1 z-50">
               <div className="px-3 py-1.5 border-b border-qems-border-light bg-qems-bg-surface/50">
                 <span className="text-[10px] font-bold text-qems-text-disabled uppercase">Active Role</span>

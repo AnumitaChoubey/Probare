@@ -19,6 +19,7 @@ import {
 import { useQEMS, NavSection } from '../../context/QEMSContext';
 import { UserRole, ALLOWED_USER_ROLES } from '../../types';
 import { formatEventId } from '../../services/api/events';
+import { useRoleNavigation } from '../../hooks/useRoleNavigation';
 
 export const CommandPalette: React.FC = () => {
   const {
@@ -29,11 +30,17 @@ export const CommandPalette: React.FC = () => {
     setActiveSection,
     setIsNewErrorModalOpen,
     setIsAiDrawerOpen,
+    currentRole,
     setCurrentRole,
+    sessionData,
+    hasPermission,
     addToast,
     theme,
     toggleTheme,
   } = useQEMS();
+
+  const roleNavItems = useRoleNavigation(currentRole);
+  const allowedSectionIds = new Set(roleNavItems.map((item) => item.id));
 
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -67,12 +74,24 @@ export const CommandPalette: React.FC = () => {
     { label: 'Corrective Actions (CAPA Tracker)', section: 'CORRECTIVE ACTIONS' as NavSection, icon: CheckCircle2 },
     { label: 'Calibration Center (Auditor Alignment)', section: 'CALIBRATION' as NavSection, icon: Scale },
     { label: 'Quality Intelligence (Executive Analytics)', section: 'QUALITY INTELLIGENCE' as NavSection, icon: LineChart },
-  ].filter((item) => item.label.toLowerCase().includes(query.toLowerCase()));
+  ]
+    .filter((item) => allowedSectionIds.has(item.section))
+    .filter((item) => item.label.toLowerCase().includes(query.toLowerCase()));
 
-  const quickRoles = ALLOWED_USER_ROLES.map((role) => ({
-    role: role as UserRole,
-    label: `Switch to ${role}`,
-  })).filter((item) => item.label.toLowerCase().includes(query.toLowerCase()));
+  const assignedRoles: UserRole[] = Array.from(
+    new Set(
+      (sessionData?.roles || []).filter((r): r is UserRole =>
+        (ALLOWED_USER_ROLES as readonly string[]).includes(r)
+      )
+    )
+  );
+  const quickRoles = assignedRoles
+    .filter((role) => role !== currentRole)
+    .map((role) => ({
+      role,
+      label: `Switch to ${role}`,
+    }))
+    .filter((item) => item.label.toLowerCase().includes(query.toLowerCase()));
 
   const quickThemes = [
     {
@@ -149,16 +168,18 @@ export const CommandPalette: React.FC = () => {
 
         {/* Quick action buttons row */}
         <div className="px-3 py-2 border-b border-qems-border bg-qems-bg-white flex items-center space-x-2 overflow-x-auto text-[11px]">
-          <button
-            onClick={() => {
-              setIsCommandPaletteOpen(false);
-              setIsNewErrorModalOpen(true);
-            }}
-            className="px-2 py-1 bg-qems-brand-light text-qems-brand-dark font-medium rounded hover:bg-qems-brand-light :bg-indigo-900/60 flex items-center space-x-1 shrink-0 border border-qems-brand "
-          >
-            <PlusCircle className="w-3 h-3" />
-            <span>New Error (Ctrl+N)</span>
-          </button>
+          {hasPermission('CREATE_QUALITY_EVENT') && (
+            <button
+              onClick={() => {
+                setIsCommandPaletteOpen(false);
+                setIsNewErrorModalOpen(true);
+              }}
+              className="px-2 py-1 bg-qems-brand-light text-qems-brand-dark font-medium rounded hover:bg-qems-brand-light :bg-indigo-900/60 flex items-center space-x-1 shrink-0 border border-qems-brand "
+            >
+              <PlusCircle className="w-3 h-3" />
+              <span>New Error (Ctrl+N)</span>
+            </button>
+          )}
           <button
             onClick={() => {
               setIsCommandPaletteOpen(false);
